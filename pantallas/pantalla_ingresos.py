@@ -57,7 +57,7 @@ class VistaIngresos(ScrollView):
         )
         self.tarjeta2 = TarjetaMetrica(
             titulo="Ingreso Promedio Diario",
-            valor=f"$ {estado.ingreso_promedio_diario:,.2f}",
+            valor=f"$ {estado.calcular_ingreso_promedio():,.2f}",
             subtitulo="En los últimos 30 días"
         )
         self.tarjeta3 = TarjetaMetrica(
@@ -314,9 +314,11 @@ class VistaIngresos(ScrollView):
         
     def _actualizar_kpis(self, *args):
         self.tarjeta1.actualizar_valor(f"$ {estado.total_ingresado:,.2f}")
+        self.tarjeta2.actualizar_valor(f"$ {estado.calcular_ingreso_promedio():,.2f}")
         self.tarjeta3.actualizar_valor(f"$ {estado.ingreso_mes_actual:,.2f}")
         
     def refrescar_tabla(self, *args):
+        self._actualizar_kpis()
         self._cargar_filas()
         
     def actualizar_tema(self, *args):

@@ -48,7 +48,7 @@ class VistaInicio(ScrollView):
         )
         self.tarjeta3 = TarjetaMetrica(
             titulo="Gasto promedio diario",
-            valor=f"$ {estado.gasto_promedio_diario:,.2f}",
+            valor=f"$ {estado.calcular_gasto_promedio():,.2f}",
             subtitulo="En los últimos 30 días"
         )
         self.tarjeta4 = TarjetaMetrica(
@@ -208,6 +208,7 @@ class VistaInicio(ScrollView):
         self.tarjeta1.actualizar_valor(f"$ {estado.total_gastado:,.2f}")
         self.tarjeta2.actualizar_valor(f"$ {estado.presupuesto_total - estado.total_gastado:,.2f}")
         self.tarjeta2.lbl_sub.text = f"De $ {estado.presupuesto_total:,.2f}"
+        self.tarjeta3.actualizar_valor(f"$ {estado.calcular_gasto_promedio():,.2f}")
         self._cargar_filas()
         
     def actualizar_tema(self, *args):

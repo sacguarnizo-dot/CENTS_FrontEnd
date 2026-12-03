@@ -8,7 +8,7 @@ from datetime import date
 from kivy.event import EventDispatcher
 from kivy.properties import StringProperty, DictProperty, ListProperty, NumericProperty
 
-from utilidades import en_mes_actual
+from utilidades import en_mes_actual, parsear_fecha, formatear_fecha
 
 # Opciones fijas de los formularios (se usan en los filtros y en las ventanas de edición)
 CATEGORIAS_INGRESO = ["Salario", "Freelance", "Intereses", "Bonos"]
@@ -148,6 +148,9 @@ class EstadoAplicacion(EventDispatcher):
     categorias = ListProperty(["Alimentación", "Transporte", "Vivienda", "Salud", "Ocio", "Servicios", "Entretenimiento"])
     
     def agregar_gasto(self, descripcion, monto, categoria="Alimentación", metodo="Tarjeta", fecha="01/11/2026"):
+        d = parsear_fecha(fecha)
+        if d:
+            fecha = formatear_fecha(d)
         nuevo = {
             "id": len(self.gastos) + 1,
             "fecha": fecha,
@@ -161,6 +164,9 @@ class EstadoAplicacion(EventDispatcher):
         self._recalcular_presupuesto(categoria, float(monto))
         
     def agregar_ingreso(self, descripcion, monto, categoria="Salario", metodo="Transferencia", fecha="03/11/2026"):
+        d = parsear_fecha(fecha)
+        if d:
+            fecha = formatear_fecha(d)
         nuevo = {
             "id": len(self.ingresos) + 1,
             "fecha": fecha,
@@ -207,6 +213,26 @@ class EstadoAplicacion(EventDispatcher):
             else:
                 actualizados.append(p)
         self.presupuestos = actualizados
+
+    # ------------------------------------------------------------------ promedios
+    @staticmethod
+    def _promedio_30_dias(registros):
+        """Suma de los últimos 30 días (hasta hoy) dividida entre 30."""
+        hoy = date.today()
+        total = 0.0
+        for r in registros:
+            d = parsear_fecha(r["fecha"])
+            if d and 0 <= (hoy - d).days < 30:
+                total += r["monto"]
+        return total / 30
+
+    def calcular_ingreso_promedio(self):
+        self.ingreso_promedio_diario = self._promedio_30_dias(self.ingresos)
+        return self.ingreso_promedio_diario
+
+    def calcular_gasto_promedio(self):
+        self.gasto_promedio_diario = self._promedio_30_dias(self.gastos)
+        return self.gasto_promedio_diario
 
     # ------------------------------------------------------------------ edición
     def editar_gasto(self, id_gasto, descripcion, monto, categoria, metodo, fecha):
