@@ -18,6 +18,8 @@ from tema import tema
 from componentes.selector_foto import elegir_foto
 import re
 from i18n import nombre_moneda
+from servicios import auth as servicio_auth
+from servicios.tareas import ejecutar_async
 from componentes.avisos import mostrar_aviso
 from estado_app import estado
 from componentes.tarjetas import TarjetaBase, BotonPrimario, EntradaTexto, AvatarCircular
@@ -90,10 +92,10 @@ class VistaMiPerfil(ScrollView):
         self.tarjeta_p.add_widget(self.lbl_p_tit)
         
         grid_p = GridLayout(cols=2, spacing=16, size_hint_y=None, height=100)
-        self.val_p_nom = self._crear_campo_dato("NOMBRE COMPLETO", estado.usuario_actual["nombre"], grid_p)
-        self.val_p_tel = self._crear_campo_dato("TELÉFONO", estado.usuario_actual["telefono"], grid_p)
-        self.val_p_cor = self._crear_campo_dato("CORREO ELECTRÓNICO", estado.usuario_actual["correo"], grid_p)
-        self.val_p_tip = self._crear_campo_dato("TIPO DE CUENTA", estado.usuario_actual["tipo_cuenta"], grid_p)
+        self.val_p_nom = self._crear_campo_dato("NOMBRE COMPLETO", str(estado.usuario_actual.get("nombre") or ""), grid_p)
+        self.val_p_tel = self._crear_campo_dato("TELÉFONO", str(estado.usuario_actual.get("telefono") or ""), grid_p)
+        self.val_p_cor = self._crear_campo_dato("CORREO ELECTRÓNICO", str(estado.usuario_actual.get("correo") or ""), grid_p)
+        self.val_p_tip = self._crear_campo_dato("TIPO DE CUENTA", str(estado.usuario_actual.get("tipo_cuenta") or "Personal"), grid_p)
         self.tarjeta_p.add_widget(grid_p)
         contenedor.add_widget(self.tarjeta_p)
         
@@ -104,9 +106,9 @@ class VistaMiPerfil(ScrollView):
         self.tarjeta_d.add_widget(self.lbl_d_tit)
         
         grid_d = GridLayout(cols=2, spacing=16, size_hint_y=None, height=90)
-        self.val_d_id = self._crear_campo_dato("ID DE USUARIO", estado.usuario_actual["id"], grid_d)
-        self.val_d_fec = self._crear_campo_dato("FECHA DE REGISTRO", estado.usuario_actual["fecha_registro"], grid_d)
-        self.val_d_mon = self._crear_campo_dato("MONEDA PRINCIPAL", f"{estado.usuario_actual['moneda']} {nombre_moneda()}", grid_d)
+        self.val_d_id = self._crear_campo_dato("ID DE USUARIO", str(estado.usuario_actual.get("id") or ""), grid_d)
+        self.val_d_fec = self._crear_campo_dato("FECHA DE REGISTRO", str(estado.usuario_actual.get("fecha_registro") or ""), grid_d)
+        self.val_d_mon = self._crear_campo_dato("MONEDA PRINCIPAL", f"{estado.usuario_actual.get('moneda', 'USD ($)')} {nombre_moneda()}", grid_d)
         self.val_d_not = self._crear_campo_dato("NOTA", "Tu información se utiliza para personalizar tu experiencia.", grid_d)
         self.tarjeta_d.add_widget(grid_d)
         contenedor.add_widget(self.tarjeta_d)
@@ -233,16 +235,17 @@ class VistaMiPerfil(ScrollView):
             
     def refrescar_perfil(self, *args):
         u = estado.usuario_actual
-        self.lbl_tarjeta_nom.text = f"[b]{u['nombre']}[/b]"
-        self.lbl_tarjeta_correo.text = u['correo']
-        self.val_p_nom.text = u['nombre']
-        self.val_p_tel.text = u['telefono']
-        self.val_p_cor.text = u['correo']
-        self.val_p_tip.text = u['tipo_cuenta']
-        self.val_d_id.text = u['id']
-        self.val_d_fec.text = u['fecha_registro']
-        self.val_d_mon.text = f"{u['moneda']} {nombre_moneda()}"
-        self.avatar.establecer_texto(u.get('iniciales', 'SG')[:2])
+        self.lbl_tarjeta_nom.text = f"[b]{str(u.get('nombre') or '')}[/b]"
+        self.lbl_tarjeta_correo.text = str(u.get('correo') or '')
+        self.val_p_nom.text = str(u.get('nombre') or '')
+        self.val_p_tel.text = str(u.get('telefono') or '')
+        self.val_p_cor.text = str(u.get('correo') or '')
+        self.val_p_tip.text = str(u.get('tipo_cuenta') or 'Personal')
+        self.val_d_id.text = str(u.get('id') or '')
+        self.val_d_fec.text = str(u.get('fecha_registro') or '')
+        self.val_d_mon.text = f"{u.get('moneda', 'USD ($)')} {nombre_moneda()}"
+        self.avatar.establecer_texto((u.get('iniciales') or 'U')[:2])
+        self.avatar.establecer_foto(u.get('foto') or '')
         
     def actualizar_tema(self, *args):
         self.lbl_sub.color = tema.texto_secundario
@@ -273,6 +276,16 @@ class VistaEditarPerfil(ScrollView):
         super().__init__(do_scroll_x=False, **kwargs)
         self.etiquetas_input = []
         self._construir_ui()
+        estado.bind(usuario_actual=self._sincronizar_campos)
+        
+    def _sincronizar_campos(self, *args):
+        u = estado.usuario_actual
+        self.in_nombre.text = str(u.get("primer_nombre") or "")
+        self.in_apellido.text = str(u.get("apellido") or "")
+        self.in_correo.text = str(u.get("correo") or "")
+        self.in_telefono.text = str(u.get("telefono") or "")
+        self.avatar_ed.establecer_texto((u.get("iniciales") or "U")[:2])
+        self.avatar_ed.establecer_foto(u.get("foto") or "")
         
     def _construir_ui(self):
         contenedor = BoxLayout(
@@ -415,11 +428,7 @@ class VistaEditarPerfil(ScrollView):
             self.in_telefono.focus = True
             return
         
-        estado.actualizar_perfil(nom_comp, cor, tel)
-        estado.usuario_actual["primer_nombre"] = p_nom
-        estado.usuario_actual["apellido"] = p_ape
-        ini = (p_nom[0] if p_nom else "") + (p_ape[0] if p_ape else "")
-        estado.usuario_actual["iniciales"] = ini.upper() if ini else "U"
+        estado.actualizar_perfil(nom_comp, cor, tel, primer_nombre=p_nom, apellido=p_ape)
         mostrar_aviso("Perfil actualizado")
         
         if self.al_guardar:
@@ -582,11 +591,26 @@ class VistaCambiarContrasena(ScrollView):
             mostrar_aviso("Las contraseñas no coinciden.", "error")
             self.in_conf.focus = True
             return
-        for campo in (self.in_actual, self.in_nueva, self.in_conf):
-            campo.text = ""
-        mostrar_aviso("Contraseña actualizada")
-        if self.al_actualizar:
-            self.al_actualizar()
+        self.btn_actualizar.disabled = True
+        self.btn_actualizar.text = "Actualizando..."
+
+        def restaurar():
+            self.btn_actualizar.disabled = False
+            self.btn_actualizar.text = "Actualizar"
+
+        def ok(_res):
+            restaurar()
+            for campo in (self.in_actual, self.in_nueva, self.in_conf):
+                campo.text = ""
+            mostrar_aviso("Contraseña actualizada")
+            if self.al_actualizar:
+                self.al_actualizar()
+
+        def fallo(e):
+            restaurar()
+            mostrar_aviso(getattr(e, "mensaje", "No se pudo actualizar la contraseña."), "error")
+
+        ejecutar_async(lambda: servicio_auth.cambiar_clave(actual, nueva), ok, fallo)
             
     def actualizar_tema(self, *args):
         self.lbl_sub.color = tema.texto_secundario

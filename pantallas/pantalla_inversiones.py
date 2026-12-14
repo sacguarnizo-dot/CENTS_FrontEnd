@@ -6,6 +6,7 @@ tiene su propia paginación real y la edición de cada inversión.
 """
 
 import math
+import os
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.label import Label
@@ -23,7 +24,7 @@ from componentes.modales_edicion import ModalEditarInversionFija, ModalEditarInv
 from componentes.acciones import crear_acciones
 from componentes.dialogos import ModalConfirmar
 from componentes.avisos import mostrar_aviso
-from exportar_pdf import exportar_inversiones, ReportlabNoInstalado
+from exportar_pdf import exportar_inversiones, ReportlabNoInstalado, _es_movil
 from i18n import simbolo, a_moneda
 
 TAMANO_PAGINA = 5
@@ -443,7 +444,9 @@ class VistaInversiones(ScrollView):
         except Exception:
             return mostrar_aviso("No se pudo generar el PDF.", "error")
         if ruta:
-            mostrar_aviso("PDF guardado correctamente.")
+            carpeta = os.path.basename(os.path.dirname(ruta))
+            archivo = os.path.basename(ruta)
+            mostrar_aviso(f"PDF guardado en {carpeta}/{archivo}" if _es_movil() else "PDF guardado correctamente.")
         
     def _al_cambiar_pagina_f(self, pagina):
         self.pagina_f = pagina

@@ -1,12 +1,15 @@
 """
-CENTS - Exportación a PDF
-    exportar_gastos(registros)                      # historial de gastos (lo que se ve con los filtros)
+CENTS - Exportación a PDF (escritorio y móvil)
+    exportar_gastos(registros)
     exportar_inversiones(renta_fija, renta_variable)
-Pide dónde guardar el archivo, genera el PDF (idioma y moneda actuales) y devuelve la ruta o "" si se canceló.
-Requiere:  pip install reportlab
+En escritorio abre diálogo para guardar; en móvil (Android/iOS) guarda en la carpeta
+de Descargas / Documentos accesible de la app sin depender de tkinter.
 """
 import os
 from datetime import date
+
+from kivy.app import App
+from kivy.utils import platform
 
 from i18n import traducir, dinero
 from utilidades import fecha_orden
@@ -16,17 +19,133 @@ class ReportlabNoInstalado(Exception):
     pass
 
 
+def _es_movil():
+    return platform in ("android", "ios")
+
+
+def _carpeta_exportacion_movil():
+    if platform == "android":
+        try:
+            from android.permissions import Permission, request_permissions
+            perms = [p for p in (getattr(Permission, "WRITE_EXTERNAL_STORAGE", None), getattr(Permission, "READ_EXTERNAL_STORAGE", None)) if p]
+            if perms:
+                request_permissions(perms)
+        except Exception:
+            pass
+        candidatos = []
+        try:
+            from android.storage import primary_external_storage_path
+            candidatos.append(os.path.join(primary_external_storage_path(), "Download", "CENTS"))
+        except Exception:
+            pass
+        candidatos.append("/storage/emulated/0/Download/CENTS")
+        app = App.get_running_app()
+        if app is not None and getattr(app, "user_data_dir", None):
+            candidatos.append(os.path.join(app.user_data_dir, "reportes"))
+        for carpeta in candidatos:
+            try:
+                os.makedirs(carpeta, exist_ok=True)
+                prueba = os.path.join(carpeta, ".write_test")
+                with open(prueba, "w", encoding="utf-8") as f:
+                    f.write("ok")
+                os.remove(prueba)
+                return carpeta
+            except OSError:
+                continue
+
+    if platform == "ios":
+        app = App.get_running_app()
+        if app is not None and getattr(app, "user_data_dir", None):
+            carpeta = os.path.join(app.user_data_dir, "reportes")
+            os.makedirs(carpeta, exist_ok=True)
+            return carpeta
+
+    carpeta = os.path.join(os.path.expanduser("~"), "Downloads")
+    os.makedirs(carpeta, exist_ok=True)
+    return carpeta
+
+
 def _pedir_ruta(nombre):
-    import tkinter as tk
-    from tkinter import filedialog
-    raiz = tk.Tk()
-    raiz.withdraw()
-    raiz.attributes("-topmost", True)
-    try:
-        return filedialog.asksaveasfilename(parent=raiz, title=traducir("Exportar historial"), defaultextension=".pdf",
-                                            initialfile=nombre, filetypes=[("PDF", "*.pdf")])
-    finally:
-        raiz.destroy()
+    if not _es_movil():
+        raiz = None
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            raiz = tk.Tk()
+            raiz.withdraw()
+            raiz.attributes("-topmost", True)
+            return filedialog.asksaveasfilename(
+                parent=raiz,
+                title=traducir("Exportar historial"),
+                defaultextension=".pdf",
+                initialfile=nombre,
+                filetypes=[("PDF", "*.pdf")],
+            ) or ""
+        except Exception:
+            pass
+        finally:
+            if raiz is not None:
+                try:
+                    raiz.destroy()
+                except Exception:
+                    pass
+
+    carpeta = _carpeta_exportacion_movil()
+    return os.path.join(carpeta, nombre)
+
+
+def _texto_pdf_ascii(texto):
+    reemplazos = str.maketrans("áéíóúÁÉÍÓÚñÑüÜ€", "aeiouAEIOUnNuUE")
+    limpio = str(texto or "").translate(reemplazos).encode("ascii", "replace").decode("ascii")
+    return limpio.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _generar_pdf_nativo(ruta, titulo, secciones):
+    """Respaldo PDF 1.4 sin dependencias externas para compilaciones móviles sin reportlab."""
+    lineas = [titulo, f"{traducir('Generado el')} {date.today().strftime('%d/%m/%Y')}", ""]
+    for sec in secciones:
+        if sec.get("titulo"):
+            lineas.append(sec["titulo"])
+        lineas.append(" | ".join(str(c) for c in sec["columnas"]))
+        for fila in sec["filas"]:
+            lineas.append(" | ".join(str(c) for c in fila))
+        if sec.get("total"):
+            lineas.append(f"{sec['total'][0]}: {sec['total'][1]}")
+        lineas.append("")
+
+    paginas = [lineas[i:i + 44] for i in range(0, max(1, len(lineas)), 44)]
+    objetos = ["", "<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    ids_paginas = []
+    for p_idx, grupo in enumerate(paginas):
+        comandos = ["BT", "/F1 9 Tf", "40 800 Td"]
+        for l_idx, txt in enumerate(grupo):
+            if l_idx > 0:
+                comandos.append("0 -16 Td")
+            comandos.append(f"({_texto_pdf_ascii(txt[:115])}) Tj")
+        comandos.append("ET")
+        flujo = "\n".join(comandos).encode("ascii")
+        cont_id = len(objetos)
+        objetos.append(f"<< /Length {len(flujo)} >>\nstream\n{flujo.decode('ascii')}\nendstream")
+        pag_id = len(objetos)
+        ids_paginas.append(f"{pag_id} 0 R")
+        objetos.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {cont_id} 0 R >>"
+        )
+    objetos[2] = f"<< /Type /Pages /Kids [{' '.join(ids_paginas)}] /Count {len(ids_paginas)} >>"
+
+    salida = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for idx in range(1, len(objetos)):
+        offsets.append(len(salida))
+        salida.extend(f"{idx} 0 obj\n{objetos[idx]}\nendobj\n".encode("ascii"))
+    xref_pos = len(salida)
+    salida.extend(f"xref\n0 {len(objetos)}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets[1:]:
+        salida.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    salida.extend(f"trailer\n<< /Size {len(objetos)} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF".encode("ascii"))
+    with open(ruta, "wb") as f:
+        f.write(salida)
 
 
 def _generar_pdf(ruta, titulo, secciones):
@@ -36,8 +155,9 @@ def _generar_pdf(ruta, titulo, secciones):
         from reportlab.lib.styles import ParagraphStyle
         from reportlab.lib.units import cm
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-    except ImportError as e:
-        raise ReportlabNoInstalado() from e
+    except ImportError:
+        _generar_pdf_nativo(ruta, titulo, secciones)
+        return
 
     azul, gris, borde = colors.HexColor("#2563EB"), colors.HexColor("#64748B"), colors.HexColor("#E2E8F0")
     estilo_t = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=18, leading=24, textColor=colors.HexColor("#0F172A"), spaceAfter=4)

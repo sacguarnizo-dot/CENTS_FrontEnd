@@ -1,40 +1,41 @@
 """
 CENTS - Autenticación
-Sin CENTS_API_URL funciona en modo demostración (acepta cualquier dato válido). Con la URL definida llama al back.
-Contrato esperado del back (ajústalo a tu API):
+Requiere que el backend esté activo en CENTS_API_URL (por defecto http://127.0.0.1:8000/api).
+Contrato esperado del back:
     POST /auth/login      {correo, clave}          -> {token, usuario:{...}}
     POST /auth/registro   {nombre, correo, clave}  -> {token, usuario:{...}}
-    POST /auth/recuperar  {correo}                 -> 204 (envía el correo con el enlace)
+    POST /auth/recuperar  {correo}                 -> 204
+    GET  /auth/me                                  -> {usuario:{...}}
+    PUT  /auth/clave      {actual, nueva}          -> {ok: true}
 """
-import time
-
-from servicios.config import usa_api
 from servicios.api_cliente import api
 
 
 def iniciar_sesion(correo, clave):
-    if usa_api():
-        datos = api.solicitar("POST", "/auth/login", {"correo": correo, "clave": clave})
-        api.token = datos.get("token")
-        return datos
-    time.sleep(0.6)
-    return {"token": "token-demo", "usuario": {"correo": correo}}
+    datos = api.solicitar("POST", "/auth/login", {"correo": correo, "clave": clave})
+    api.token = datos.get("token")
+    return datos
 
 
 def registrar(nombre, correo, clave):
-    if usa_api():
-        datos = api.solicitar("POST", "/auth/registro", {"nombre": nombre, "correo": correo, "clave": clave})
-        api.token = datos.get("token")
-        return datos
-    time.sleep(0.6)
-    return {"token": "token-demo", "usuario": {"nombre": nombre, "correo": correo}}
+    datos = api.solicitar("POST", "/auth/registro", {"nombre": nombre, "correo": correo, "clave": clave})
+    api.token = datos.get("token")
+    return datos
 
 
 def recuperar(correo):
-    if usa_api():
-        api.solicitar("POST", "/auth/recuperar", {"correo": correo})
-        return
-    time.sleep(0.5)
+    api.solicitar("POST", "/auth/recuperar", {"correo": correo})
+
+
+def verificar_sesion(token):
+    if not token:
+        return None
+    api.token = token
+    return api.solicitar("GET", "/auth/me")
+
+
+def cambiar_clave(actual, nueva):
+    return api.solicitar("PUT", "/auth/clave", {"actual": actual, "nueva": nueva})
 
 
 def cerrar_sesion():

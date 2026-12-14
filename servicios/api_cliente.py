@@ -29,9 +29,20 @@ class ApiCliente:
                 texto = r.read().decode("utf-8")
                 return json.loads(texto) if texto else None
         except urllib.error.HTTPError as e:
-            raise ErrorServicio("Correo o contraseña incorrectos." if e.code in (401, 403) else f"Error {e.code}", e.code)
+            mensaje = None
+            try:
+                cuerpo_err = e.read().decode("utf-8", errors="ignore")
+                if cuerpo_err:
+                    data_err = json.loads(cuerpo_err)
+                    if isinstance(data_err, dict):
+                        mensaje = data_err.get("detail") or data_err.get("error") or data_err.get("message")
+            except Exception:
+                mensaje = None
+            if not mensaje:
+                mensaje = "Correo o contraseña incorrectos." if e.code in (401, 403) else f"Error {e.code}"
+            raise ErrorServicio(str(mensaje), e.code)
         except (urllib.error.URLError, TimeoutError, OSError):
-            raise ErrorServicio("No se pudo conectar con el servidor.")
+            raise ErrorServicio("No se pudo conectar con el servidor. Verifica que el backend esté activo.")
 
 
 api = ApiCliente()

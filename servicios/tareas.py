@@ -11,8 +11,9 @@ def ejecutar_async(funcion, al_terminar=None, al_error=None):
             resultado = funcion()
         except Exception as e:
             if al_error:
-                Clock.schedule_once(lambda dt: al_error(e), 0)
+                err = e
+                Clock.schedule_once(lambda dt, err=err: al_error(err), 0)
             return
         if al_terminar:
-            Clock.schedule_once(lambda dt: al_terminar(resultado), 0)
+            Clock.schedule_once(lambda dt, res=resultado: al_terminar(res), 0)
     threading.Thread(target=trabajo, daemon=True).start()

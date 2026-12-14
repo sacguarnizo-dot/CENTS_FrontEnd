@@ -35,6 +35,7 @@ Config.set('graphics', 'minimum_height', '640')
 Config.set('graphics', 'resizable', '1')
 Config.set('input', 'mouse', 'mouse,multitouch_on_demand')
 
+from kivy.clock import Clock
 from kivymd.app import MDApp
 from kivy.core.window import Window
 from kivy.uix.screenmanager import ScreenManager, FadeTransition
@@ -44,7 +45,9 @@ from estado_app import estado
 from efectos import instalar_efectos
 import i18n
 import sesion
+from servicios import auth as servicio_auth
 from servicios.sincronizador import activar_datos
+from componentes.avisos import mostrar_aviso
 from pantallas.pantallas_autenticacion import PantallaLogin, PantallaRegistro, PantallaRecuperarContrasena
 from pantallas.portal_principal import PantallaPortalPrincipal
 
@@ -72,16 +75,22 @@ class AplicacionCents(MDApp):
         self.portal = PantallaPortalPrincipal(name="portal_principal")
         sm.add_widget(self.portal)
         
-        # Arranca en el login, salvo que haya una sesion guardada (o CENTS_SALTAR_LOGIN=1 para desarrollar)
+        # Arranca en el login; la sesión guardada solo entra si el backend está activo y valida el token
+        sm.current = "login"
         guardada = sesion.cargar()
         if guardada:
-            estado.cargar_usuario(guardada.get("usuario") or {})
-            activar_datos(estado, guardada["token"])
-            sm.current = "portal_principal"
-        elif os.environ.get("CENTS_SALTAR_LOGIN"):
-            sm.current = "portal_principal"
-        else:
-            sm.current = "login"
+            try:
+                resp = servicio_auth.verificar_sesion(guardada.get("token"))
+                usuario = (resp or {}).get("usuario") or guardada.get("usuario") or {}
+                sesion.guardar(guardada["token"], usuario)
+                estado.cargar_usuario(usuario)
+                activar_datos(estado, guardada["token"])
+                sm.current = "portal_principal"
+            except Exception as e:
+                servicio_auth.cerrar_sesion()
+                sesion.limpiar()
+                msg = getattr(e, "mensaje", "El servidor backend no está activo. Inicia el servidor para continuar.")
+                Clock.schedule_once(lambda dt, m=msg: mostrar_aviso(m, "error"), 0.2)
         
         return sm
 

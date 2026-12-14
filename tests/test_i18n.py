@@ -13,8 +13,10 @@ def test_conversion_de_moneda():
     i18n.configurar("Español (ES)", "EUR (€)")
     assert i18n.traducir("$ 100.00") == "€ 92.00"
     assert i18n.traducir("MONTO ($)") == "MONTO (€)"
+    assert i18n.traducir("USD ($)") == "USD ($)"
     assert abs(i18n.a_base(i18n.a_moneda(250)) - 250) < 1e-9
     i18n.configurar("Español (ES)", "MXN (Peso)")
+    assert i18n.traducir("USD ($)") == "USD ($)"
     assert i18n.traducir("Menos de MX$100") == "Menos de MX$100"  # no se convierte dos veces
     i18n.configurar("es", "USD")
     assert i18n.traducir("$ 5.00") == "$ 5.00"

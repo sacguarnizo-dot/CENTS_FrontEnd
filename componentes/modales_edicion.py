@@ -194,11 +194,15 @@ class ModalFormulario(ModalView):
             self._redibujar_btn_contorno(b)
             self._redibujar_btn_contorno(ojo)
 
-        def elegir(*a):
-            ruta = elegir_comprobante()
+        def aplicar_ruta(ruta):
             if ruta:
                 self._valores[clave] = ruta
                 refrescar()
+
+        def elegir(*a):
+            ruta = elegir_comprobante(al_elegir=aplicar_ruta)
+            if ruta and self._valores[clave] != ruta:
+                aplicar_ruta(ruta)
         b.bind(on_release=elegir)
         caja.add_widget(b)
         caja.add_widget(ojo)
@@ -212,9 +216,9 @@ class ModalFormulario(ModalView):
         if valor and valor not in opciones:
             opciones.append(valor)
         self._valores[clave] = valor if valor in opciones else (opciones[0] if opciones else None)
-        por_fila = 4 if max(len(o) for o in opciones) <= 11 else 3
+        por_fila = 4 if max((len(o) for o in opciones), default=0) <= 11 else 3
         filas = [opciones[i:i + por_fila] for i in range(0, len(opciones), por_fila)]
-        bloque = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None, height=len(filas) * 36 + (len(filas) - 1) * 6)
+        bloque = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None, height=max(0, len(filas) * 36 + max(0, len(filas) - 1) * 6))
         pildoras = []
         for ops in filas:
             fila = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
@@ -379,7 +383,10 @@ class ModalNuevoPresupuesto(ModalFormulario):
         self._despues = al_guardar
 
     def validar(self, datos):
-        if estado.existe_presupuesto(datos["categoria"]):
+        cat = datos.get("categoria") or ""
+        if not cat.strip():
+            return "Crea primero una categoría para asociar el presupuesto."
+        if estado.existe_presupuesto(cat):
             return "Ese presupuesto ya existe para esa categoría."
         return None
 
@@ -503,12 +510,15 @@ class ModalEditarLimites(ModalFormulario):
              "hint": "0.00", "nombre": f"Límite de {p['categoria']}", "mitad": True}
             for p in estado.presupuestos
         ]
-        filas = (len(campos) + 1) // 2
-        super().__init__("Editar límites", "Ajusta el límite mensual de cada categoría.", campos, texto_guardar="Guardar límites",
-                         al_guardar=self._aplicar, alto=210 + 78 * filas, mensaje_ok="Límites actualizados", **kwargs)
+        filas = max(1, (len(campos) + 1) // 2)
+        sub = "Ajusta el límite mensual de cada categoría." if campos else "Aún no tienes presupuestos creados para editar."
+        super().__init__("Editar límites", sub, campos, texto_guardar="Guardar límites",
+                         al_guardar=self._aplicar, alto=210 + 78 * filas, mensaje_ok="Límites actualizados" if campos else None, **kwargs)
         self._despues = al_guardar
 
     def _aplicar(self, datos):
+        if not datos:
+            return
         estado.editar_limites(datos)
         if self._despues:
             self._despues()

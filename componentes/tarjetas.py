@@ -3,6 +3,7 @@ CENTS - Componentes de Tarjetas, Botones, Entradas, Avatares y Píldoras
 Diseñado para adaptarse dinámicamente con alta interactividad al Modo Claro y Modo Oscuro.
 """
 
+import io
 import os
 import sys
 _dir_raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,10 +21,36 @@ from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.properties import ListProperty, StringProperty, BooleanProperty, NumericProperty
 from kivy.animation import Animation
+from PIL import Image as PilImage, ImageDraw, ImageOps
 from tema import tema
 from efectos import gestor_hover
 from iconos import glifo
 from estado_app import estado
+
+_RESAMPLE_LANCZOS = getattr(getattr(PilImage, "Resampling", PilImage), "LANCZOS", PilImage.LANCZOS)
+
+
+def _cargar_textura_circular(ruta, diametro):
+    """Carga una foto corrigiendo orientación EXIF, recortando al centro y aplicando máscara circular suave."""
+    if not ruta or not os.path.isfile(ruta):
+        return None
+    lado_final = max(96, int(diametro * 4))
+    tam_mascara = lado_final * 2
+    with PilImage.open(ruta) as img:
+        img = ImageOps.exif_transpose(img).convert("RGBA")
+        w, h = img.size
+        lado = min(w, h)
+        izq = (w - lado) // 2
+        sup = (h - lado) // 2
+        recorte = img.crop((izq, sup, izq + lado, sup + lado)).resize((lado_final, lado_final), _RESAMPLE_LANCZOS)
+        mascara = PilImage.new("L", (tam_mascara, tam_mascara), 0)
+        ImageDraw.Draw(mascara).ellipse((0, 0, tam_mascara - 1, tam_mascara - 1), fill=255)
+        mascara = mascara.resize((lado_final, lado_final), _RESAMPLE_LANCZOS)
+        recorte.putalpha(mascara)
+        buf = io.BytesIO()
+        recorte.save(buf, format="PNG")
+        buf.seek(0)
+        return CoreImage(buf, ext="png").texture
 
 class AvatarCircular(BoxLayout):
     """Avatar circular centrado que actualiza su elipse reactivamente con su pos y size."""
@@ -66,13 +93,12 @@ class AvatarCircular(BoxLayout):
         self.establecer_foto(u.get("foto", ""))
         
     def establecer_foto(self, ruta):
-        """Muestra la foto recortada en círculo; sin foto vuelve a las iniciales."""
+        """Muestra la foto recortada en círculo con bordes suaves; sin foto vuelve a las iniciales."""
         self._textura = None
+        self._ruta_foto = ruta or ""
         if ruta and os.path.isfile(ruta):
             try:
-                tex = CoreImage(ruta).texture
-                lado = min(tex.width, tex.height)
-                self._textura = tex.get_region((tex.width - lado) // 2, (tex.height - lado) // 2, lado, lado)
+                self._textura = _cargar_textura_circular(ruta, self.diametro)
             except Exception:
                 self._textura = None
         self.lbl.opacity = 0 if self._textura else 1
@@ -83,7 +109,7 @@ class AvatarCircular(BoxLayout):
         with self.canvas.before:
             if self._textura is not None:
                 Color(1, 1, 1, 1)
-                Ellipse(pos=self.pos, size=self.size, texture=self._textura)
+                Rectangle(pos=self.pos, size=self.size, texture=self._textura)
             else:
                 Color(*self._color_fondo)
                 Ellipse(pos=self.pos, size=self.size)

@@ -175,15 +175,19 @@ class EstadoAplicacion(EventDispatcher):
 
     def recalcular_derivados(self):
         """Recalcula todo lo que depende de las listas: totales, promedios, gastado por categoría y presupuesto total."""
-        gastos_mes = [g for g in self.gastos if en_mes_actual(g["fecha"])]
-        self.total_gastado = round(sum(g["monto"] for g in gastos_mes), 2)
-        self.ingreso_mes_actual = round(sum(i["monto"] for i in self.ingresos if en_mes_actual(i["fecha"])), 2)
-        self.total_ingresado = round(sum(i["monto"] for i in self.ingresos), 2)
+        gastos_mes = [g for g in self.gastos if en_mes_actual(g.get("fecha"))]
+        self.total_gastado = round(sum(float(g.get("monto") or 0.0) for g in gastos_mes), 2)
+        self.ingreso_mes_actual = round(sum(float(i.get("monto") or 0.0) for i in self.ingresos if en_mes_actual(i.get("fecha"))), 2)
+        self.total_ingresado = round(sum(float(i.get("monto") or 0.0) for i in self.ingresos), 2)
         por_categoria = {}
         for g in gastos_mes:
-            por_categoria[g["categoria"].lower()] = por_categoria.get(g["categoria"].lower(), 0.0) + g["monto"]
-        self.presupuestos = [self._evaluar_presupuesto(dict(p, gastado=round(por_categoria.get(p["categoria"].lower(), 0.0), 2))) for p in self.presupuestos]
-        self.presupuesto_total = round(sum(p["limite"] for p in self.presupuestos), 2)
+            cat = str(g.get("categoria") or "").lower()
+            por_categoria[cat] = por_categoria.get(cat, 0.0) + float(g.get("monto") or 0.0)
+        self.presupuestos = [
+            self._evaluar_presupuesto(dict(p, gastado=round(por_categoria.get(str(p.get("categoria") or "").lower(), 0.0), 2)))
+            for p in self.presupuestos
+        ]
+        self.presupuesto_total = round(sum(float(p.get("limite") or 0.0) for p in self.presupuestos), 2)
         self.calcular_ingreso_promedio()
         self.calcular_gasto_promedio()
 
@@ -315,9 +319,13 @@ class EstadoAplicacion(EventDispatcher):
 
     # ============================================================ presupuestos y categorías
     def existe_categoria(self, nombre):
+        if not nombre:
+            return False
         return any(c.lower() == nombre.strip().lower() for c in self.categorias)
 
     def existe_presupuesto(self, categoria):
+        if not categoria:
+            return False
         return any(p["categoria"].lower() == categoria.strip().lower() for p in self.presupuestos)
 
     def agregar_presupuesto(self, nombre, limite, categoria):
@@ -360,38 +368,84 @@ class EstadoAplicacion(EventDispatcher):
         self._sync("eliminar_categoria", {"nombre": nombre})
 
     # ================================================================== perfil
+    def _persistir_sesion_usuario(self, u):
+        try:
+            import sesion
+            from servicios.api_cliente import api
+            if api.token:
+                sesion.guardar(api.token, u)
+        except Exception:
+            pass
+
     def cargar_usuario(self, datos):
         """Mezcla los datos del usuario que llegan del login/registro/back con los actuales."""
+        if not datos:
+            return
         u = dict(self.usuario_actual)
-        for k in ("nombre", "primer_nombre", "apellido", "correo", "telefono", "foto"):
-            if datos.get(k):
-                u[k] = datos[k]
+        for k in ("id", "nombre", "primer_nombre", "apellido", "correo", "telefono", "tipo_cuenta", "fecha_registro", "moneda", "idioma", "foto"):
+            if k in datos and datos[k] is not None:
+                u[k] = str(datos[k])
         if datos.get("nombre") and not datos.get("primer_nombre"):
-            partes = datos["nombre"].split(" ", 1)
+            partes = str(datos["nombre"]).split(" ", 1)
             u["primer_nombre"], u["apellido"] = partes[0], (partes[1] if len(partes) > 1 else "")
         completo = f"{u.get('primer_nombre', '')} {u.get('apellido', '')}".strip()
         if datos.get("nombre") or datos.get("primer_nombre"):
-            u["nombre"] = completo
+            u["nombre"] = completo or str(datos.get("nombre") or "")
             u["iniciales"] = ((u.get("primer_nombre", "")[:1] + u.get("apellido", "")[:1]) or "U").upper()
+        if datos.get("tema"):
+            self.cambiar_tema(str(datos["tema"]), sincronizar=False)
         self.usuario_actual = u
 
     def establecer_foto(self, ruta):
         u = dict(self.usuario_actual)
-        u["foto"] = ruta
+        u["foto"] = ruta or ""
         self.usuario_actual = u
+        self._persistir_sesion_usuario(u)
+        self._sync("actualizar_perfil", {"foto": u["foto"]})
 
-    def actualizar_perfil(self, nombre, correo, telefono):
+    def actualizar_perfil(self, nombre, correo, telefono, primer_nombre=None, apellido=None):
         u = dict(self.usuario_actual)
         u["nombre"] = nombre
         u["correo"] = correo
         u["telefono"] = telefono
+        if primer_nombre is not None:
+            u["primer_nombre"] = primer_nombre
+        if apellido is not None:
+            u["apellido"] = apellido
+        ini = (u.get("primer_nombre", "")[:1] + u.get("apellido", "")[:1]).upper()
+        if ini:
+            u["iniciales"] = ini
         self.usuario_actual = u
+        self._persistir_sesion_usuario(u)
+        self._sync("actualizar_perfil", {
+            "nombre": u["nombre"],
+            "correo": u["correo"],
+            "telefono": u["telefono"],
+            "primer_nombre": u.get("primer_nombre", ""),
+            "apellido": u.get("apellido", ""),
+        })
 
-    def cambiar_tema(self, modo_str):
+    def actualizar_preferencias(self, moneda, idioma, modo_tema=None):
+        u = dict(self.usuario_actual)
+        u["moneda"] = moneda
+        u["idioma"] = idioma
+        self.usuario_actual = u
+        self._persistir_sesion_usuario(u)
+        payload = {"moneda": moneda, "idioma": idioma}
+        if modo_tema:
+            payload["tema"] = modo_tema
+        self._sync("actualizar_perfil", payload)
+
+    def cambiar_tema(self, modo_str, sincronizar=True):
         if modo_str.lower() in ["oscuro", "dark", "☾ oscuro"]:
             self.nombre_tema = "oscuro"
         else:
             self.nombre_tema = "claro"
+        if sincronizar and self.sincronizador is not None:
+            self._sync("actualizar_perfil", {"tema": self.nombre_tema})
+
+    def limpiar_sesion(self):
+        self.sincronizador = None
 
 def _ampliar_datos_ejemplo(est):
     """Agrega registros ficticios más antiguos (hasta ~marzo) para poder probar la paginación: varias páginas y meses."""

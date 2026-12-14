@@ -3,6 +3,8 @@ CENTS - Sincronizador con el back
 `estado` (la memoria de la interfaz) avisa de cada cambio llamando a estado.sincronizador.enviar(operacion, datos).
 Si CENTS_API_URL está definida, principal.py asigna un SincronizadorAPI. Ajusta RUTAS al contrato real de tu API.
 """
+from urllib.parse import quote
+
 from servicios.api_cliente import api, ErrorServicio
 from servicios.tareas import ejecutar_async
 
@@ -26,7 +28,8 @@ class SincronizadorAPI:
     def enviar(self, operacion, datos):
         metodo, ruta = RUTAS[operacion]
         try:
-            ruta = ruta.format(**datos)
+            seguros = {k: quote(str(v), safe="") for k, v in (datos or {}).items()}
+            ruta = ruta.format(**seguros)
         except (KeyError, IndexError):
             pass
         ejecutar_async(lambda: api.solicitar(metodo, ruta, datos), al_error=self._error)

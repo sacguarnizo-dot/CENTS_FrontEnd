@@ -166,7 +166,10 @@ class PantallaPortalPrincipal(Screen):
         i18n.aplicar_ajustes(u.get("idioma"), u.get("moneda"))
         for vista in self.vistas.values():
             if hasattr(vista, "actualizar_tema"):
-                vista.actualizar_tema()
+                try:
+                    vista.actualizar_tema()
+                except Exception:
+                    pass
         self.vistas["inicio"].actualizar_datos()
         self.vistas["perfil"].refrescar_perfil()
         mostrar_aviso("Cambios guardados")
@@ -198,6 +201,7 @@ class PantallaPortalPrincipal(Screen):
     def cerrar_sesion(self):
         sesion.limpiar()
         servicio_auth.cerrar_sesion()
+        estado.limpiar_sesion()
         try:
             self.manager.get_screen("login").limpiar()
         except Exception:

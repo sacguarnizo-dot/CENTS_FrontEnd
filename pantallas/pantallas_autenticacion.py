@@ -165,18 +165,20 @@ class PantallaLogin(Screen):
         panel_der.bind(pos=lambda w, *a: self._redibujar_der(w), size=lambda w, *a: self._redibujar_der(w))
         tema.bind(modo=lambda *a: self._redibujar_der(panel_der))
         
-        panel_der.add_widget(Widget(size_hint_y=0.15))
+        panel_der.add_widget(Widget(size_hint_y=0.12))
         
-        encabezado = BoxLayout(orientation="vertical", spacing=4, size_hint_y=None, height=60)
-        lbl_t = Label(text="[b]Bienvenido de nuevo[/b]", markup=True, font_size="26sp", color=tema.texto_principal, halign="left")
+        encabezado = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
+        encabezado.bind(minimum_height=encabezado.setter('height'))
+        lbl_t = Label(text="[b]Bienvenido de nuevo[/b]", markup=True, font_size="26sp", color=tema.texto_principal, size_hint_y=None, height=36, halign="left", valign="middle")
         lbl_t.bind(size=lbl_t.setter('text_size'))
-        lbl_sub = Label(text="Ingresa a tu cuenta para continuar.", font_size="14sp", color=tema.texto_secundario, halign="left")
+        lbl_sub = Label(text="Ingresa a tu cuenta para continuar.", font_size="14sp", color=tema.texto_secundario, size_hint_y=None, height=22, halign="left", valign="middle")
         lbl_sub.bind(size=lbl_sub.setter('text_size'))
         encabezado.add_widget(lbl_t)
         encabezado.add_widget(lbl_sub)
         panel_der.add_widget(encabezado)
         
-        formulario = BoxLayout(orientation="vertical", spacing=14, size_hint_y=None, height=260)
+        formulario = BoxLayout(orientation="vertical", spacing=12, size_hint_y=None)
+        formulario.bind(minimum_height=formulario.setter('height'))
         
         formulario.add_widget(self._crear_etiqueta("CORREO ELECTRÓNICO"))
         self.in_correo = EntradaTexto(hint_text="nombre@gmail.com")
@@ -203,7 +205,8 @@ class PantallaLogin(Screen):
         formulario.add_widget(btn_olvido)
         panel_der.add_widget(formulario)
         
-        pie = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36, pos_hint={"center_x": 0.5})
+        pie = BoxLayout(orientation="horizontal", spacing=6, size_hint=(None, None), height=36, pos_hint={"center_x": 0.5})
+        pie.bind(minimum_width=pie.setter('width'))
         lbl_no_cuenta = Label(text="¿Todavía no tienes una cuenta?", font_size="13sp", color=tema.texto_secundario, size_hint=(None, 1))
         lbl_no_cuenta.bind(texture_size=lambda *a: setattr(lbl_no_cuenta, 'width', lbl_no_cuenta.texture_size[0]))
         
@@ -279,10 +282,11 @@ class PantallaRegistro(Screen):
         panel_der.bind(pos=lambda w, *a: self._redibujar_der(w), size=lambda w, *a: self._redibujar_der(w))
         tema.bind(modo=lambda *a: self._redibujar_der(panel_der))
         
-        encabezado = BoxLayout(orientation="vertical", spacing=4, size_hint_y=None, height=54)
-        lbl_t = Label(text="[b]Crear una cuenta[/b]", markup=True, font_size="26sp", color=tema.texto_principal, halign="left")
+        encabezado = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
+        encabezado.bind(minimum_height=encabezado.setter('height'))
+        lbl_t = Label(text="[b]Crear una cuenta[/b]", markup=True, font_size="26sp", color=tema.texto_principal, size_hint_y=None, height=36, halign="left", valign="middle")
         lbl_t.bind(size=lbl_t.setter('text_size'))
-        lbl_sub = Label(text="Regístrate para comenzar a organizar tu dinero.", font_size="13sp", color=tema.texto_secundario, halign="left")
+        lbl_sub = Label(text="Regístrate para comenzar a organizar tu dinero.", font_size="13sp", color=tema.texto_secundario, size_hint_y=None, height=20, halign="left", valign="middle")
         lbl_sub.bind(size=lbl_sub.setter('text_size'))
         encabezado.add_widget(lbl_t)
         encabezado.add_widget(lbl_sub)
@@ -326,7 +330,8 @@ class PantallaRegistro(Screen):
         btn_crear.bind(on_release=lambda *a: self.registrar())
         formulario.add_widget(btn_crear)
         
-        pie = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36, pos_hint={"center_x": 0.5})
+        pie = BoxLayout(orientation="horizontal", spacing=6, size_hint=(None, None), height=36, pos_hint={"center_x": 0.5})
+        pie.bind(minimum_width=pie.setter('width'))
         lbl_tiene = Label(text="¿Ya tienes una cuenta?", font_size="13sp", color=tema.texto_secundario, size_hint=(None, 1))
         lbl_tiene.bind(texture_size=lambda *a: setattr(lbl_tiene, 'width', lbl_tiene.texture_size[0]))
         
@@ -377,11 +382,22 @@ class PantallaRegistro(Screen):
         _ejecutar(self.btn_crear, "Crear cuenta", "Creando cuenta...", lambda: servicio_auth.registrar(nombre, correo, clave), self._cuenta_creada)
         
     def _cuenta_creada(self, datos):
-        sesion.guardar(datos.get("token"), datos.get("usuario"))
-        estado.cargar_usuario(dict(datos.get("usuario") or {}, nombre=self.in_nombre.text.strip(), correo=self.in_correo.text.strip()))
-        activar_datos(estado, datos.get("token"))
-        mostrar_aviso("Cuenta creada correctamente.")
-        self.manager.current = "portal_principal"
+        correo = self.in_correo.text.strip()
+        servicio_auth.cerrar_sesion()
+        sesion.limpiar()
+        self.in_nombre.text = ""
+        self.in_correo.text = ""
+        self.in_clave.text = ""
+        self.in_clave2.text = ""
+        self.chk.active = False
+        try:
+            login = self.manager.get_screen("login")
+            login.in_correo.text = correo
+            login.in_clave.text = ""
+        except Exception:
+            pass
+        mostrar_aviso("Cuenta creada correctamente. Inicia sesión para continuar.")
+        self.manager.current = "login"
         
     def ir_a(self, nombre_pantalla):
         self.manager.current = nombre_pantalla
@@ -422,16 +438,18 @@ class PantallaRecuperarContrasena(Screen):
         env_fl.add_widget(lbl_env)
         panel_der.add_widget(env_fl)
         
-        encabezado = BoxLayout(orientation="vertical", spacing=4, size_hint_y=None, height=54)
-        lbl_t = Label(text="[b]Recuperar contraseña[/b]", markup=True, font_size="24sp", color=tema.texto_principal, halign="center")
+        encabezado = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
+        encabezado.bind(minimum_height=encabezado.setter('height'))
+        lbl_t = Label(text="[b]Recuperar contraseña[/b]", markup=True, font_size="24sp", color=tema.texto_principal, size_hint_y=None, height=34, halign="center", valign="middle")
         lbl_t.bind(size=lbl_t.setter('text_size'))
-        lbl_sub = Label(text="Te enviaremos un enlace para restablecer tu acceso.", font_size="13sp", color=tema.texto_secundario, halign="center")
+        lbl_sub = Label(text="Te enviaremos un enlace para restablecer tu acceso.", font_size="13sp", color=tema.texto_secundario, size_hint_y=None, height=22, halign="center", valign="middle")
         lbl_sub.bind(size=lbl_sub.setter('text_size'))
         encabezado.add_widget(lbl_t)
         encabezado.add_widget(lbl_sub)
         panel_der.add_widget(encabezado)
         
-        formulario = BoxLayout(orientation="vertical", spacing=14, size_hint_y=None, height=200)
+        formulario = BoxLayout(orientation="vertical", spacing=14, size_hint_y=None)
+        formulario.bind(minimum_height=formulario.setter('height'))
         
         formulario.add_widget(self._crear_etiqueta("CORREO ELECTRÓNICO"))
         self.in_correo = EntradaTexto(hint_text="nombre@gmail.com")

@@ -348,8 +348,11 @@ class VistaConfiguracion(ScrollView):
         
     def _refrescar_datos(self, *args):
         u = estado.usuario_actual
-        self.campo_nombre.establecer_texto(f"{u.get('primer_nombre', '')} {u.get('apellido', '')}".strip())
-        self.campo_correo.establecer_texto(u.get("correo", ""))
+        nombre_comp = str(u.get("nombre") or f"{u.get('primer_nombre', '')} {u.get('apellido', '')}".strip())
+        self.campo_nombre.establecer_texto(nombre_comp)
+        self.campo_correo.establecer_texto(str(u.get("correo") or ""))
+        self.avatar_foto.establecer_texto((u.get("iniciales") or "U")[:2])
+        self.avatar_foto.establecer_foto(u.get("foto") or "")
         
     def tiene_cambios_pendientes(self):
         u = estado.usuario_actual
@@ -363,7 +366,6 @@ class VistaConfiguracion(ScrollView):
         
     def guardar(self):
         """Guarda moneda e idioma y los aplica a toda la app; nombre, correo y foto se editan desde el perfil."""
-        estado.usuario_actual["moneda"] = self.moneda_seleccionada
-        estado.usuario_actual["idioma"] = self.idioma_seleccionado
+        estado.actualizar_preferencias(self.moneda_seleccionada, self.idioma_seleccionado, tema.modo)
         if self.al_aplicar:
             self.al_aplicar()

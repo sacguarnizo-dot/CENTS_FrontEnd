@@ -6,6 +6,7 @@ Adaptado a Modo Claro y Modo Oscuro con alta legibilidad.
 """
 
 import math
+import os
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.label import Label
@@ -23,7 +24,7 @@ from componentes.modales_edicion import ModalEditarGasto
 from componentes.acciones import crear_acciones
 from componentes.dialogos import ModalConfirmar
 from componentes.avisos import mostrar_aviso
-from exportar_pdf import exportar_gastos, ReportlabNoInstalado
+from exportar_pdf import exportar_gastos, ReportlabNoInstalado, _es_movil
 
 TAMANO_PAGINA = 10
 ETIQUETA_MES = "Este mes"
@@ -351,7 +352,9 @@ class VistaGastos(ScrollView):
         except Exception:
             return mostrar_aviso("No se pudo generar el PDF.", "error")
         if ruta:
-            mostrar_aviso("PDF guardado correctamente.")
+            carpeta = os.path.basename(os.path.dirname(ruta))
+            archivo = os.path.basename(ruta)
+            mostrar_aviso(f"PDF guardado en {carpeta}/{archivo}" if _es_movil() else "PDF guardado correctamente.")
         
     def _al_cambiar_pagina(self, pagina):
         self.pagina = pagina

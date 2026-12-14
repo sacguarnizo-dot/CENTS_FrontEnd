@@ -100,7 +100,8 @@ def _segmento(s):
     der = s[len(s.rstrip()):]
     if _cfg["idioma"] != "es":
         nucleo = _core(nucleo, _IDX[_cfg["idioma"]])
-    return izq + nucleo.replace("($)", f"({simbolo()})") + der
+    nucleo = re.sub(r"(?<!USD )\(\$\)", f"({simbolo()})", nucleo)
+    return izq + nucleo + der
 
 
 def _convertir_montos(texto):
