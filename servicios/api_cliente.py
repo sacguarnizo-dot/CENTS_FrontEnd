@@ -1,0 +1,37 @@
+"""CENTS - Cliente HTTP mínimo (JSON + token Bearer) para hablar con el back."""
+import json
+import urllib.error
+import urllib.request
+
+from servicios.config import API_URL, TIMEOUT
+
+
+class ErrorServicio(Exception):
+    """Error al hablar con el back. `mensaje` está en español (se traduce al mostrarlo)."""
+    def __init__(self, mensaje, estado=None):
+        super().__init__(mensaje)
+        self.mensaje = mensaje
+        self.estado = estado
+
+
+class ApiCliente:
+    def __init__(self):
+        self.token = None
+
+    def solicitar(self, metodo, ruta, datos=None):
+        cuerpo = json.dumps(datos).encode("utf-8") if datos is not None else None
+        cabeceras = {"Content-Type": "application/json"}
+        if self.token:
+            cabeceras["Authorization"] = f"Bearer {self.token}"
+        peticion = urllib.request.Request(API_URL + ruta, data=cuerpo, method=metodo, headers=cabeceras)
+        try:
+            with urllib.request.urlopen(peticion, timeout=TIMEOUT) as r:
+                texto = r.read().decode("utf-8")
+                return json.loads(texto) if texto else None
+        except urllib.error.HTTPError as e:
+            raise ErrorServicio("Correo o contraseña incorrectos." if e.code in (401, 403) else f"Error {e.code}", e.code)
+        except (urllib.error.URLError, TimeoutError, OSError):
+            raise ErrorServicio("No se pudo conectar con el servidor.")
+
+
+api = ApiCliente()

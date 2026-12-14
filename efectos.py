@@ -22,7 +22,7 @@ from kivy.animation import Animation
 from kivy.core.window import Window
 from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.logger import Logger
-from kivy.uix.button import Button
+from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.dropdown import DropDown
 from kivy.uix.modalview import ModalView
 from kivy.uix.scrollview import ScrollView
@@ -83,13 +83,19 @@ class GestorHover:
             return False
         if hay_modal and not _dentro_de_modal(w):
             return False  # hay una ventana modal abierta: lo de atras no reacciona
+        px, py = pos
         for padre in _ancestros(w):  # no reaccionar a la parte recortada por un ScrollView
-            if isinstance(padre, ScrollView) and not padre.collide_point(*padre.to_widget(*pos)):
-                return False
-        return w.collide_point(*w.to_widget(*pos))
+            if isinstance(padre, ScrollView):
+                x0, y0 = padre.to_window(padre.x, padre.y)
+                x1, y1 = padre.to_window(padre.right, padre.top)
+                if not (x0 <= px <= x1 and y0 <= py <= y1):
+                    return False
+        x0, y0 = w.to_window(w.x, w.y)
+        x1, y1 = w.to_window(w.right, w.top)
+        return x0 <= px <= x1 and y0 <= py <= y1
 
     def _al_mover_mouse(self, _ventana, pos):
-        hay_modal = any(isinstance(h, (ModalView, DropDown)) for h in Window.children)
+        hay_modal = any((isinstance(h, ModalView) and getattr(h, "_is_open", True)) or isinstance(h, DropDown) for h in Window.children)
         cursor = "arrow"
         for objetivo in list(self._objetivos):
             try:
@@ -179,16 +185,16 @@ class EfectoBoton:
             color_velo = (1, 1, 1)
             alfas = {"reposo": (0, 0), "hover": (0.16, 0), "press": (0.28, 0)}
         elif tema.modo == "oscuro":
-            color_velo = tuple(tema.primario[:3])
-            alfas = {"reposo": (0, 0), "hover": (0.12, 0.55), "press": (0.22, 0.9)}
+            color_velo = tuple(getattr(w, "efecto_color", tema.primario)[:3])
+            alfas = {"reposo": (0, 0), "hover": (0.14, 0.6), "press": (0.24, 0.95)}
         else:
-            color_velo = tuple(tema.primario[:3])
-            alfas = {"reposo": (0, 0), "hover": (0.07, 0.55), "press": (0.15, 0.9)}
+            color_velo = tuple(getattr(w, "efecto_color", tema.primario)[:3])
+            alfas = {"reposo": (0, 0), "hover": (0.09, 0.6), "press": (0.18, 0.95)}
 
         alfa_velo, alfa_borde = alfas[nivel]
         duracion = 0.08 if nivel == "press" else 0.16
         self._c_velo.rgb = color_velo
-        self._c_borde.rgb = tuple(tema.primario[:3])
+        self._c_borde.rgb = color_velo if not self._sobre_primario() else tuple(tema.primario[:3])
         Animation.cancel_all(self._c_velo)
         Animation.cancel_all(self._c_borde)
         Animation(a=alfa_velo, d=duracion, t="out_quad").start(self._c_velo)
@@ -197,13 +203,14 @@ class EfectoBoton:
 
 def aplicar_efecto_boton(widget, radio=None, sobre_primario=None):
     """Instala el efecto en un widget (una sola vez). Devuelve el efecto."""
-    existente = getattr(widget, "_efecto_boton", None)
-    if existente is not None:
-        return existente
     if radio is not None:
         widget.efecto_radio = radio
     if sobre_primario is not None:
         widget.efecto_sobre_primario = sobre_primario
+    existente = getattr(widget, "_efecto_boton", None)
+    if existente is not None:
+        existente._geometria()
+        return existente
     widget._efecto_boton = EfectoBoton(widget)
     return widget._efecto_boton
 
@@ -212,16 +219,16 @@ _instalado = False
 
 
 def instalar_efectos():
-    """Hace que TODO kivy.uix.button.Button (y subclases) estrene el efecto al crearse."""
+    """Hace que TODO widget con ButtonBehavior (Button, pildoras, menus, capsulas...) estrene el efecto al crearse."""
     global _instalado
     if _instalado:
         return
     _instalado = True
-    original = Button.__init__
+    original = ButtonBehavior.__init__
 
     @functools.wraps(original)
     def __init__(self, *args, **kwargs):
         original(self, *args, **kwargs)
         aplicar_efecto_boton(self)
 
-    Button.__init__ = __init__
+    ButtonBehavior.__init__ = __init__

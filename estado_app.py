@@ -6,9 +6,9 @@ Gestiona las transacciones, usuario, presupuestos, inversiones y temas.
 from datetime import date
 
 from kivy.event import EventDispatcher
-from kivy.properties import StringProperty, DictProperty, ListProperty, NumericProperty
+from kivy.properties import StringProperty, DictProperty, ListProperty, NumericProperty, BooleanProperty
 
-from utilidades import en_mes_actual, parsear_fecha, formatear_fecha
+from utilidades import en_mes_actual, parsear_fecha, formatear_fecha, mes_de, mes_actual, mes_anterior, restar_meses
 
 # Opciones fijas de los formularios (se usan en los filtros y en las ventanas de edición)
 CATEGORIAS_INGRESO = ["Salario", "Freelance", "Intereses", "Bonos"]
@@ -31,13 +31,15 @@ class EstadoAplicacion(EventDispatcher):
         "fecha_registro": "15 de octubre de 2026",
         "moneda": "USD ($)",
         "idioma": "Español (ES)",
-        "iniciales": "SG"
+        "iniciales": "SG",
+        "foto": ""
     })
     
     # Resumen financiero
     # Preferencias de Configuración (se guardan mientras la app está abierta)
     notificaciones = DictProperty({"general": True, "presupuesto": True, "pagos": True, "resumen": False, "consejos": True, "novedades": False})
-    seguridad = DictProperty({"dos_pasos": False, "alertas_acceso": True})
+    cargando = BooleanProperty(False)  # True mientras se cargan datos del back
+    sincronizador = None  # lo asigna principal.py cuando hay API (servicios/sincronizador.py)
     presupuesto_total = NumericProperty(2000.00)
     total_gastado = NumericProperty(1245.80)
     total_ingresado = NumericProperty(1245.80)
@@ -147,72 +149,43 @@ class EstadoAplicacion(EventDispatcher):
     
     categorias = ListProperty(["Alimentación", "Transporte", "Vivienda", "Salud", "Ocio", "Servicios", "Entretenimiento"])
     
-    def agregar_gasto(self, descripcion, monto, categoria="Alimentación", metodo="Tarjeta", fecha="01/11/2026"):
-        d = parsear_fecha(fecha)
-        if d:
-            fecha = formatear_fecha(d)
-        nuevo = {
-            "id": len(self.gastos) + 1,
-            "fecha": fecha,
-            "descripcion": descripcion,
-            "categoria": categoria,
-            "metodo": metodo,
-            "monto": float(monto)
-        }
-        self.gastos.insert(0, nuevo)
-        self.total_gastado += float(monto)
-        self._recalcular_presupuesto(categoria, float(monto))
-        
-    def agregar_ingreso(self, descripcion, monto, categoria="Salario", metodo="Transferencia", fecha="03/11/2026"):
-        d = parsear_fecha(fecha)
-        if d:
-            fecha = formatear_fecha(d)
-        nuevo = {
-            "id": len(self.ingresos) + 1,
-            "fecha": fecha,
-            "descripcion": descripcion,
-            "categoria": categoria,
-            "metodo": metodo,
-            "monto": float(monto)
-        }
-        self.ingresos.insert(0, nuevo)
-        self.total_ingresado += float(monto)
-        self.ingreso_mes_actual += float(monto)
+    # ================================================================== infraestructura
+    def _sync(self, operacion, datos):
+        """Avisa al back de un cambio (solo si hay sincronizador configurado)."""
+        if self.sincronizador is not None:
+            self.sincronizador.enviar(operacion, datos)
 
-    def agregar_presupuesto(self, nombre, limite, categoria):
-        nuevo_p = {
-            "id": len(self.presupuestos) + 1,
-            "categoria": categoria if categoria else nombre,
-            "gastado": 0.0,
-            "limite": float(limite),
-            "porcentaje": 0,
-            "estado": "Dentro del presupuesto",
-            "color": [0.086, 0.686, 0.38, 1]
-        }
-        self.presupuestos.append(nuevo_p)
-        self.presupuesto_total += float(limite)
+    @staticmethod
+    def _siguiente_id(lista):
+        return max((x["id"] for x in lista), default=0) + 1
 
-    def _recalcular_presupuesto(self, categoria, monto):
-        actualizados = []
-        for p in self.presupuestos:
-            if p["categoria"].lower() == categoria.lower():
-                copia = dict(p)
-                copia["gastado"] = max(0.0, copia["gastado"] + monto)
-                pct = int((copia["gastado"] / copia["limite"]) * 100) if copia["limite"] > 0 else 0
-                copia["porcentaje"] = pct
-                if pct > 100:
-                    copia["estado"] = "¡Presupuesto excedido!"
-                    copia["color"] = [0.937, 0.267, 0.267, 1]
-                elif pct >= 85:
-                    copia["estado"] = "Cerca del límite"
-                    copia["color"] = [0.96, 0.62, 0.04, 1]
-                else:
-                    copia["estado"] = "Dentro del presupuesto"
-                    copia["color"] = [0.086, 0.686, 0.38, 1]
-                actualizados.append(copia)
-            else:
-                actualizados.append(p)
-        self.presupuestos = actualizados
+    @staticmethod
+    def _evaluar_presupuesto(p):
+        """Calcula porcentaje, estado y color de un presupuesto a partir de lo gastado y su límite."""
+        p = dict(p)
+        pct = int((p["gastado"] / p["limite"]) * 100) if p["limite"] > 0 else 0
+        p["porcentaje"] = pct
+        if pct > 100:
+            p["estado"], p["color"] = "¡Presupuesto excedido!", [0.937, 0.267, 0.267, 1]
+        elif pct >= 85:
+            p["estado"], p["color"] = "Cerca del límite", [0.96, 0.62, 0.04, 1]
+        else:
+            p["estado"], p["color"] = "Dentro del presupuesto", [0.086, 0.686, 0.38, 1]
+        return p
+
+    def recalcular_derivados(self):
+        """Recalcula todo lo que depende de las listas: totales, promedios, gastado por categoría y presupuesto total."""
+        gastos_mes = [g for g in self.gastos if en_mes_actual(g["fecha"])]
+        self.total_gastado = round(sum(g["monto"] for g in gastos_mes), 2)
+        self.ingreso_mes_actual = round(sum(i["monto"] for i in self.ingresos if en_mes_actual(i["fecha"])), 2)
+        self.total_ingresado = round(sum(i["monto"] for i in self.ingresos), 2)
+        por_categoria = {}
+        for g in gastos_mes:
+            por_categoria[g["categoria"].lower()] = por_categoria.get(g["categoria"].lower(), 0.0) + g["monto"]
+        self.presupuestos = [self._evaluar_presupuesto(dict(p, gastado=round(por_categoria.get(p["categoria"].lower(), 0.0), 2))) for p in self.presupuestos]
+        self.presupuesto_total = round(sum(p["limite"] for p in self.presupuestos), 2)
+        self.calcular_ingreso_promedio()
+        self.calcular_gasto_promedio()
 
     # ------------------------------------------------------------------ promedios
     @staticmethod
@@ -234,46 +207,140 @@ class EstadoAplicacion(EventDispatcher):
         self.gasto_promedio_diario = self._promedio_30_dias(self.gastos)
         return self.gasto_promedio_diario
 
-    # ------------------------------------------------------------------ edición
-    def editar_gasto(self, id_gasto, descripcion, monto, categoria, metodo, fecha):
-        """Guarda los cambios de un gasto. El total y los presupuestos del mes solo se ajustan si el gasto cae en el mes actual."""
+    # ------------------------------------------------------------ datos del panel
+    @staticmethod
+    def _suma_mes(registros, clave):
+        return sum(r["monto"] for r in registros if mes_de(r["fecha"]) == clave)
+
+    @staticmethod
+    def _variacion(registros, clave):
+        """% de cambio del mes `clave` frente al anterior; None si el mes anterior no tiene datos."""
+        previo = EstadoAplicacion._suma_mes(registros, mes_anterior(clave))
+        if previo <= 0:
+            return None
+        return (EstadoAplicacion._suma_mes(registros, clave) - previo) / previo * 100
+
+    def variacion_gastos(self):
+        return self._variacion(self.gastos, mes_actual())
+
+    def variacion_ingresos(self):
+        return self._variacion(self.ingresos, mes_actual())
+
+    def ahorro_mes(self):
+        """% de los ingresos del mes que no se gastó; None si no hay ingresos este mes."""
+        ingresos = self._suma_mes(self.ingresos, mes_actual())
+        if ingresos <= 0:
+            return None
+        return (ingresos - self._suma_mes(self.gastos, mes_actual())) / ingresos * 100
+
+    def gastos_por_categoria_mes(self):
+        """[(categoria, monto)] del mes actual, de mayor a menor."""
+        acumulado = {}
+        for g in self.gastos:
+            if en_mes_actual(g["fecha"]):
+                acumulado[g["categoria"]] = acumulado.get(g["categoria"], 0.0) + g["monto"]
+        return sorted(acumulado.items(), key=lambda x: x[1], reverse=True)
+
+    def gastos_ultimos_meses(self, n=6):
+        """[((año, mes), total)] de los últimos n meses, del más antiguo al actual."""
+        meses = [restar_meses(mes_actual(), k) for k in range(n - 1, -1, -1)]
+        return [(m, self._suma_mes(self.gastos, m)) for m in meses]
+
+    # ================================================================== gastos
+    def agregar_gasto(self, descripcion, monto, categoria="Alimentación", metodo="Tarjeta", fecha=None, comprobante="", notas=""):
+        d = parsear_fecha(fecha) or date.today()
+        nuevo = {"id": self._siguiente_id(self.gastos), "fecha": formatear_fecha(d), "descripcion": descripcion, "categoria": categoria,
+                 "metodo": metodo, "monto": float(monto), "comprobante": comprobante, "notas": notas}
+        self.gastos = [nuevo] + list(self.gastos)
+        self.recalcular_derivados()
+        self._sync("crear_gasto", nuevo)
+        return nuevo
+
+    def editar_gasto(self, id_gasto, descripcion, monto, categoria, metodo, fecha, **extra):
         viejo = next((g for g in self.gastos if g["id"] == id_gasto), None)
         if viejo is None:
             return False
-        nuevo = dict(viejo, descripcion=descripcion, monto=float(monto), categoria=categoria, metodo=metodo, fecha=fecha)
-        if en_mes_actual(viejo["fecha"]):
-            self.total_gastado -= viejo["monto"]
-            self._recalcular_presupuesto(viejo["categoria"], -viejo["monto"])
-        if en_mes_actual(nuevo["fecha"]):
-            self.total_gastado += nuevo["monto"]
-            self._recalcular_presupuesto(nuevo["categoria"], nuevo["monto"])
+        nuevo = dict(viejo, descripcion=descripcion, monto=float(monto), categoria=categoria, metodo=metodo, fecha=fecha, **extra)
         self.gastos = [nuevo if g["id"] == id_gasto else g for g in self.gastos]
+        self.recalcular_derivados()
+        self._sync("editar_gasto", nuevo)
         return True
 
-    def editar_ingreso(self, id_ingreso, descripcion, monto, categoria, metodo, fecha):
-        """Guarda los cambios de un ingreso. Los totales del mes solo se ajustan si el ingreso cae en el mes actual."""
+    def eliminar_gasto(self, id_gasto):
+        self.gastos = [g for g in self.gastos if g["id"] != id_gasto]
+        self.recalcular_derivados()
+        self._sync("eliminar_gasto", {"id": id_gasto})
+
+    # ================================================================== ingresos
+    def agregar_ingreso(self, descripcion, monto, categoria="Salario", metodo="Transferencia", fecha=None, comprobante="", notas=""):
+        d = parsear_fecha(fecha) or date.today()
+        nuevo = {"id": self._siguiente_id(self.ingresos), "fecha": formatear_fecha(d), "descripcion": descripcion, "categoria": categoria,
+                 "metodo": metodo, "monto": float(monto), "comprobante": comprobante, "notas": notas}
+        self.ingresos = [nuevo] + list(self.ingresos)
+        self.recalcular_derivados()
+        self._sync("crear_ingreso", nuevo)
+        return nuevo
+
+    def editar_ingreso(self, id_ingreso, descripcion, monto, categoria, metodo, fecha, **extra):
         viejo = next((i for i in self.ingresos if i["id"] == id_ingreso), None)
         if viejo is None:
             return False
-        nuevo = dict(viejo, descripcion=descripcion, monto=float(monto), categoria=categoria, metodo=metodo, fecha=fecha)
-        if en_mes_actual(viejo["fecha"]):
-            self.total_ingresado -= viejo["monto"]
-            self.ingreso_mes_actual -= viejo["monto"]
-        if en_mes_actual(nuevo["fecha"]):
-            self.total_ingresado += nuevo["monto"]
-            self.ingreso_mes_actual += nuevo["monto"]
+        nuevo = dict(viejo, descripcion=descripcion, monto=float(monto), categoria=categoria, metodo=metodo, fecha=fecha, **extra)
         self.ingresos = [nuevo if i["id"] == id_ingreso else i for i in self.ingresos]
+        self.recalcular_derivados()
+        self._sync("editar_ingreso", nuevo)
         return True
 
+    def eliminar_ingreso(self, id_ingreso):
+        self.ingresos = [i for i in self.ingresos if i["id"] != id_ingreso]
+        self.recalcular_derivados()
+        self._sync("eliminar_ingreso", {"id": id_ingreso})
+
+    # ================================================================ inversiones
     def editar_inversion_fija(self, id_inversion, **campos):
         self.inversiones_renta_fija = [dict(i, **campos) if i["id"] == id_inversion else i for i in self.inversiones_renta_fija]
+        self._sync("editar_inversion_fija", dict(campos, id=id_inversion))
 
     def editar_inversion_variable(self, id_inversion, **campos):
         self.inversiones_renta_variable = [dict(i, **campos) if i["id"] == id_inversion else i for i in self.inversiones_renta_variable]
+        self._sync("editar_inversion_variable", dict(campos, id=id_inversion))
 
-    # ---------------------------------------------------------------- categorías
+    def eliminar_inversion_fija(self, id_inversion):
+        self.inversiones_renta_fija = [i for i in self.inversiones_renta_fija if i["id"] != id_inversion]
+        self._sync("eliminar_inversion_fija", {"id": id_inversion})
+
+    def eliminar_inversion_variable(self, id_inversion):
+        self.inversiones_renta_variable = [i for i in self.inversiones_renta_variable if i["id"] != id_inversion]
+        self._sync("eliminar_inversion_variable", {"id": id_inversion})
+
+    # ============================================================ presupuestos y categorías
     def existe_categoria(self, nombre):
         return any(c.lower() == nombre.strip().lower() for c in self.categorias)
+
+    def existe_presupuesto(self, categoria):
+        return any(p["categoria"].lower() == categoria.strip().lower() for p in self.presupuestos)
+
+    def agregar_presupuesto(self, nombre, limite, categoria):
+        categoria = categoria if categoria else nombre
+        if self.existe_presupuesto(categoria):
+            return False
+        nuevo = {"id": self._siguiente_id(self.presupuestos), "categoria": categoria, "gastado": 0.0, "limite": float(limite),
+                 "porcentaje": 0, "estado": "Dentro del presupuesto", "color": [0.086, 0.686, 0.38, 1]}
+        self.presupuestos = list(self.presupuestos) + [nuevo]
+        self.recalcular_derivados()
+        self._sync("crear_presupuesto", nuevo)
+        return True
+
+    def editar_limites(self, nuevos):
+        """nuevos = {categoria: nuevo_limite}."""
+        self.presupuestos = [dict(p, limite=float(nuevos[p["categoria"]])) if nuevos.get(p["categoria"], 0) > 0 else p for p in self.presupuestos]
+        self.recalcular_derivados()
+        self._sync("editar_limites", {"limites": nuevos})
+
+    def eliminar_presupuesto(self, categoria):
+        self.presupuestos = [p for p in self.presupuestos if p["categoria"].lower() != categoria.lower()]
+        self.recalcular_derivados()
+        self._sync("eliminar_presupuesto", {"categoria": categoria})
 
     def agregar_categoria(self, nombre, limite=0.0):
         """Agrega la categoría y, si trae un límite mensual, crea también su presupuesto."""
@@ -281,9 +348,37 @@ class EstadoAplicacion(EventDispatcher):
         if not nombre or self.existe_categoria(nombre):
             return False
         self.categorias.append(nombre)
+        self._sync("crear_categoria", {"nombre": nombre})
         if limite and float(limite) > 0:
             self.agregar_presupuesto(nombre, limite, nombre)
         return True
+
+    def eliminar_categoria(self, nombre):
+        """Quita la categoría y su presupuesto. Los gastos ya registrados conservan su categoría."""
+        self.categorias = [c for c in self.categorias if c.lower() != nombre.lower()]
+        self.eliminar_presupuesto(nombre)
+        self._sync("eliminar_categoria", {"nombre": nombre})
+
+    # ================================================================== perfil
+    def cargar_usuario(self, datos):
+        """Mezcla los datos del usuario que llegan del login/registro/back con los actuales."""
+        u = dict(self.usuario_actual)
+        for k in ("nombre", "primer_nombre", "apellido", "correo", "telefono", "foto"):
+            if datos.get(k):
+                u[k] = datos[k]
+        if datos.get("nombre") and not datos.get("primer_nombre"):
+            partes = datos["nombre"].split(" ", 1)
+            u["primer_nombre"], u["apellido"] = partes[0], (partes[1] if len(partes) > 1 else "")
+        completo = f"{u.get('primer_nombre', '')} {u.get('apellido', '')}".strip()
+        if datos.get("nombre") or datos.get("primer_nombre"):
+            u["nombre"] = completo
+            u["iniciales"] = ((u.get("primer_nombre", "")[:1] + u.get("apellido", "")[:1]) or "U").upper()
+        self.usuario_actual = u
+
+    def establecer_foto(self, ruta):
+        u = dict(self.usuario_actual)
+        u["foto"] = ruta
+        self.usuario_actual = u
 
     def actualizar_perfil(self, nombre, correo, telefono):
         u = dict(self.usuario_actual)
@@ -298,5 +393,78 @@ class EstadoAplicacion(EventDispatcher):
         else:
             self.nombre_tema = "claro"
 
+def _ampliar_datos_ejemplo(est):
+    """Agrega registros ficticios más antiguos (hasta ~marzo) para poder probar la paginación: varias páginas y meses."""
+    import random
+    from datetime import timedelta
+    from utilidades import formatear_fecha
+    rng = random.Random(2026)
+
+    def fechas(inicio, paso, cantidad):
+        return [formatear_fecha(inicio - timedelta(days=paso * i)) for i in range(cantidad)]
+
+    gastos_t = [("Supermercado", "Alimentación", "Tarjeta", (25, 95)), ("Pasaje de bus", "Transporte", "Efectivo", (2, 8)),
+                ("Gasolina", "Transporte", "Tarjeta", (25, 45)), ("Pago de luz", "Servicios", "Transferencia", (20, 40)),
+                ("Internet hogar", "Servicios", "Transferencia", (30, 40)), ("Consulta médica", "Salud", "Tarjeta", (30, 70)),
+                ("Salida a restaurante", "Ocio", "Tarjeta", (18, 60)), ("Cine", "Entretenimiento", "Tarjeta", (8, 20)),
+                ("Pago de arriendo", "Vivienda", "Transferencia", (340, 360)), ("Medicinas", "Salud", "Efectivo", (8, 30)),
+                ("Compra de ropa", "Ocio", "Tarjeta", (25, 90)), ("Mercado de frutas", "Alimentación", "Efectivo", (10, 25))]
+    base = len(est.gastos)
+    est.gastos = est.gastos + [
+        {"id": base + 1 + i, "fecha": f, "descripcion": t[0], "categoria": t[1], "metodo": t[2], "monto": round(rng.uniform(*t[3]), 2)}
+        for i, (f, t) in enumerate((f, rng.choice(gastos_t)) for f in fechas(date(2026, 8, 5), 4, 38))]
+
+    ingresos_t = [("Salario quincenal", "Salario", "Transferencia", (500, 540)), ("Proyecto freelance", "Freelance", "Transferencia", (60, 250)),
+                  ("Intereses de ahorro", "Intereses", "Depósito", (5, 60)), ("Bono extra", "Bonos", "Efectivo", (30, 200)),
+                  ("Clases particulares", "Freelance", "Efectivo", (40, 90))]
+    base = len(est.ingresos)
+    est.ingresos = est.ingresos + [
+        {"id": base + 1 + i, "fecha": f, "descripcion": t[0], "categoria": t[1], "metodo": t[2], "monto": round(rng.uniform(*t[3]), 2)}
+        for i, (f, t) in enumerate((f, rng.choice(ingresos_t)) for f in fechas(date(2026, 8, 1), 5, 28))]
+
+    fija_t = [("Poliza de Acumulación", "BANCO PICHINCHA", "6,5%", "180", (500, 1800)), ("Certificado de Tesoreria", "BCE", "2,56%", "90", (800, 3000)),
+              ("Bonos del Estado", "Ministerio de Finanzas", "11,11%", "1460", (400, 900)), ("Certificado de Depósito", "BANCO GUAYAQUIL", "5,75%", "120", (300, 800)),
+              ("Poliza de Acumulación", "PRODUBANCO", "7%", "365", (600, 2000))]
+    base = len(est.inversiones_renta_fija)
+    est.inversiones_renta_fija = est.inversiones_renta_fija + [
+        {"id": base + 1 + i, "fecha": f, "descripcion": t[0], "entidad": t[1], "tasa": t[2], "dias": t[3], "monto": round(rng.uniform(*t[4]), 2)}
+        for i, (f, t) in enumerate((f, rng.choice(fija_t)) for f in fechas(date(2026, 8, 1), 6, 17))]
+
+    var_t = [("TESLA", "XTB", (180, 260), (1, 3)), ("APPLE", "XTB", (170, 210), (1, 4)), ("MICROSOFT", "XTB", (380, 430), (1, 2)),
+             ("NVIDIA", "XTB", (100, 140), (2, 5)), ("BANCO PICHINCHA", "MERCAPITAL", (0.28, 0.35), (200, 600)),
+             ("CORPORACION FAVORITA C.A", "MERCAPITAL", (1.9, 2.2), (80, 200)), ("ETF S&P 500", "XTB", (480, 540), (1, 2))]
+    base = len(est.inversiones_renta_variable)
+    nuevos = []
+    for i, f in enumerate(fechas(date(2026, 8, 1), 6, 17)):
+        accion, broker, rc, rq = rng.choice(var_t)
+        costo = round(rng.uniform(*rc), 2)
+        cantidad = rng.randint(*rq)
+        monto = round(costo * cantidad, 2)
+        comision = rng.choice([0.0, 3.5, 10.0])
+        nuevos.append({"id": base + 1 + i, "fecha": f, "accion": accion, "broker": broker, "costo": costo, "cantidad": cantidad,
+                       "monto": monto, "comision": comision, "costo_total": round(monto + comision, 2)})
+    est.inversiones_renta_variable = est.inversiones_renta_variable + nuevos
+
+    # Movimientos del mes actual y del anterior (relativos a hoy) para que el panel tenga datos que mostrar
+    hoy = date.today()
+    primero = hoy.replace(day=1)
+    anterior = (primero - timedelta(days=1)).replace(day=1)
+    nuevos_g, nuevos_i = [], []
+    for k in range(9):
+        d = primero + timedelta(days=min(k * 3, hoy.day - 1)) if k < 6 else anterior + timedelta(days=3 + (k - 6) * 8)
+        t = rng.choice(gastos_t)
+        nuevos_g.append({"id": 0, "fecha": formatear_fecha(d), "descripcion": t[0], "categoria": t[1], "metodo": t[2], "monto": round(rng.uniform(*t[3]), 2)})
+    for d, t in ((primero, ingresos_t[0]), (primero + timedelta(days=min(4, hoy.day - 1)), ingresos_t[1]), (anterior + timedelta(days=4), ingresos_t[0]), (anterior + timedelta(days=16), ingresos_t[1])):
+        nuevos_i.append({"id": 0, "fecha": formatear_fecha(d), "descripcion": t[0], "categoria": t[1], "metodo": t[2], "monto": round(rng.uniform(*t[3]), 2)})
+    for lista, extra in ((nuevos_g, est.gastos), (nuevos_i, est.ingresos)):
+        base = max((x["id"] for x in extra), default=0)
+        for j, r in enumerate(lista):
+            r["id"] = base + 1 + j
+    est.gastos = nuevos_g + list(est.gastos)
+    est.ingresos = nuevos_i + list(est.ingresos)
+    est.recalcular_derivados()
+
+
 # Instancia singleton global
 estado = EstadoAplicacion()
+_ampliar_datos_ejemplo(estado)

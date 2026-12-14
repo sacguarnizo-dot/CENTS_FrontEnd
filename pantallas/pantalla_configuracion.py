@@ -1,6 +1,6 @@
 """
 CENTS - Pantalla de Configuración
-Pestañas de Mi Perfil, Preferencias, Moneda, Idioma y conmutador reactivo de Modo Claro y Oscuro.
+Pestañas de Mi Perfil (datos en solo lectura), Notificaciones y Privacidad; Moneda, Idioma y conmutador reactivo de Modo Claro y Oscuro.
 """
 
 from kivy.animation import Animation
@@ -14,15 +14,14 @@ from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.properties import BooleanProperty
 from tema import tema
 from estado_app import estado
-from iconos import con_icono
+from iconos import con_icono, glifo
 from efectos import aplicar_efecto_boton
 from componentes.tarjetas import TarjetaBase, BotonPrimario, EntradaTexto, AvatarCircular, BotonPildora
-from pantallas.paneles_configuracion import PanelNotificaciones, PanelSeguridad, PanelPrivacidad
+from pantallas.paneles_configuracion import PanelNotificaciones, PanelPrivacidad
 
 # Opciones de apariencia (texto + icono). Se comparan por igualdad, por eso son constantes.
 TEMA_CLARO = con_icono("Claro", "weather-sunny")
 TEMA_OSCURO = con_icono("Oscuro", "weather-night")
-TEMA_SISTEMA = con_icono("Sistema", "theme-light-dark")
 
 class BotonSubPestana(ButtonBehavior, BoxLayout):
     es_activo = BooleanProperty(False)
@@ -61,7 +60,7 @@ class BotonSubPestana(ButtonBehavior, BoxLayout):
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo, state=self._actualizar_fondo, es_activo=self._actualizar_fondo)
         aplicar_efecto_boton(self, radio=8)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         self._actualizar_fondo()
         
     def _actualizar_fondo(self, *args):
@@ -86,13 +85,40 @@ class BotonSubPestana(ButtonBehavior, BoxLayout):
     def actualizar_tema(self):
         self._actualizar_fondo()
 
+class CampoInformativo(BoxLayout):
+    """Campo de solo lectura: muestra un dato con un candado y no se puede editar."""
+    def __init__(self, texto="", **kwargs):
+        super().__init__(orientation="horizontal", size_hint_y=None, height=42, padding=[14, 0, 12, 0], spacing=8, **kwargs)
+        self.lbl = Label(text=texto, font_size="13sp", color=tema.texto_principal, halign="left", valign="middle", shorten=True, shorten_from="right")
+        self.lbl.bind(size=self.lbl.setter("text_size"))
+        self.ico = Label(text=glifo("lock-outline"), font_name="Icons", font_size="15sp", color=tema.texto_atenuado, size_hint=(None, 1), width=18)
+        self.add_widget(self.lbl)
+        self.add_widget(self.ico)
+        self.bind(pos=self._dibujar, size=self._dibujar)
+        self._dibujar()
+        
+    def _dibujar(self, *args):
+        self.canvas.before.clear()
+        with self.canvas.before:
+            Color(*tema.fondo_sutil)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+            Color(*tema.borde)
+            Line(rounded_rectangle=(self.x, self.y, self.width, self.height, 8), width=1)
+            
+    def establecer_texto(self, texto):
+        self.lbl.text = texto
+        
+    def actualizar_tema(self):
+        self.lbl.color = tema.texto_principal
+        self.ico.color = tema.texto_atenuado
+        self._dibujar()
+
 class VistaConfiguracion(ScrollView):
-    def __init__(self, al_cambiar_clave=None, al_cerrar_sesion=None, **kwargs):
+    def __init__(self, al_aplicar=None, **kwargs):
         super().__init__(do_scroll_x=False, **kwargs)
-        self.al_cambiar_clave = al_cambiar_clave
-        self.al_cerrar_sesion = al_cerrar_sesion
-        self.moneda_seleccionada = "USD ($)"
-        self.idioma_seleccionado = "Español (ES)"
+        self.al_aplicar = al_aplicar
+        self.moneda_seleccionada = estado.usuario_actual.get("moneda", "USD ($)")
+        self.idioma_seleccionado = estado.usuario_actual.get("idioma", "Español (ES)")
         self.tema_seleccionado = TEMA_CLARO if tema.modo == "claro" else TEMA_OSCURO
         self.etiquetas_campo = []
         self._construir_ui()
@@ -112,9 +138,7 @@ class VistaConfiguracion(ScrollView):
         
         pestanas = [
             ("Mi perfil", "Datos personales", True),
-            ("Preferencias", "Idioma y apariencia", False),
             ("Notificaciones", "Alertas y recordatorios", False),
-            ("Seguridad", "Contraseña y acceso", False),
             ("Privacidad", "Datos y permisos", False),
         ]
         
@@ -138,7 +162,7 @@ class VistaConfiguracion(ScrollView):
         c1_enc = BoxLayout(orientation="vertical", spacing=2, size_hint_y=None, height=40)
         self.lbl_c1_t = Label(text="[b]Información del perfil[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left")
         self.lbl_c1_t.bind(size=self.lbl_c1_t.setter('text_size'))
-        self.lbl_c1_s = Label(text="Actualiza los datos asociados a tu cuenta.", font_size="12sp", color=tema.texto_atenuado, halign="left")
+        self.lbl_c1_s = Label(text="Estos son los datos asociados a tu cuenta.", font_size="12sp", color=tema.texto_atenuado, halign="left")
         self.lbl_c1_s.bind(size=self.lbl_c1_s.setter('text_size'))
         c1_enc.add_widget(self.lbl_c1_t)
         c1_enc.add_widget(self.lbl_c1_s)
@@ -150,51 +174,30 @@ class VistaConfiguracion(ScrollView):
         self.tarjeta1.add_widget(self.lbl_fp)
         
         fila_foto = BoxLayout(orientation="horizontal", spacing=14, size_hint_y=None, height=54)
-        
-        # Avatar sin desplazamientos a 0, 0
-        self.avatar_foto = AvatarCircular(
-            texto="SG",
-            diametro=48,
-            color_fondo=[0.25, 0.45, 0.90, 1],
-            pos_hint={"center_y": 0.5}
-        )
+        self.avatar_foto = AvatarCircular(usuario=True, texto="SG", diametro=48, color_fondo=[0.25, 0.45, 0.90, 1], pos_hint={"center_y": 0.5})
         fila_foto.add_widget(self.avatar_foto)
         
-        self.btn_chg = Button(
-            text="Cambiar foto",
-            font_size="12sp",
-            bold=True,
-            color=tema.primario,
-            background_normal="",
-            background_down="",
-            background_color=[0, 0, 0, 0],
-            size_hint=(None, None),
-            size=(110, 36),
-            pos_hint={"center_y": 0.5}
-        )
-        self.btn_chg.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w), state=lambda w, *a: self._redibujar_btn_contorno(w))
-        fila_foto.add_widget(self.btn_chg)
-        
-        self.lbl_tam = Label(text="PNG o JPG máximo 5 MB", font_size="11sp", color=tema.texto_atenuado, size_hint_x=1, halign="left")
+        self.lbl_tam = Label(text="Tu foto, nombre y correo se editan desde tu perfil (arriba a la derecha).", font_size="11sp", color=tema.texto_atenuado, size_hint_x=1, halign="left", valign="middle")
         self.lbl_tam.bind(size=self.lbl_tam.setter('text_size'))
         fila_foto.add_widget(self.lbl_tam)
         self.tarjeta1.add_widget(fila_foto)
         
-        # Nombre y Correo interactivos
+        # Nombre completo y correo (solo se visualizan)
         fila_campos = BoxLayout(orientation="horizontal", spacing=16, size_hint_y=None, height=64)
-        
+        u = estado.usuario_actual
         col_nc = BoxLayout(orientation="vertical", spacing=4)
         col_nc.add_widget(self._crear_etiqueta("NOMBRE COMPLETO"))
-        self.in_nombre = EntradaTexto(text=estado.usuario_actual.get("primer_nombre", "Steven") + " " + estado.usuario_actual.get("apellido", "Guarnizo"))
-        col_nc.add_widget(self.in_nombre)
+        self.campo_nombre = CampoInformativo(f"{u.get('primer_nombre', '')} {u.get('apellido', '')}".strip())
+        col_nc.add_widget(self.campo_nombre)
         fila_campos.add_widget(col_nc)
         
         col_em = BoxLayout(orientation="vertical", spacing=4)
         col_em.add_widget(self._crear_etiqueta("CORREO ELECTRÓNICO"))
-        self.in_correo = EntradaTexto(text=estado.usuario_actual.get("correo", "nombre@gmail.com"))
-        col_em.add_widget(self.in_correo)
+        self.campo_correo = CampoInformativo(u.get("correo", ""))
+        col_em.add_widget(self.campo_correo)
         fila_campos.add_widget(col_em)
         self.tarjeta1.add_widget(fila_campos)
+        estado.bind(usuario_actual=self._refrescar_datos)
         
         # Moneda e Idioma con BotonPildora
         fila_pildoras = BoxLayout(orientation="horizontal", spacing=16, size_hint_y=None, height=66)
@@ -240,8 +243,8 @@ class VistaConfiguracion(ScrollView):
         
         fila_tema = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=40)
         self.botones_tema = []
-        for opt in [TEMA_CLARO, TEMA_OSCURO, TEMA_SISTEMA]:
-            b = BotonPildora(texto=opt, markup=True, activo=(opt == self.tema_seleccionado), size_hint_x=0.33)
+        for opt in [TEMA_CLARO, TEMA_OSCURO]:
+            b = BotonPildora(texto=opt, markup=True, activo=(opt == self.tema_seleccionado), size_hint_x=0.5)
             b.bind(on_release=lambda btn, t=opt: self._seleccionar_tema(t))
             self.botones_tema.append((b, opt))
             fila_tema.add_widget(b)
@@ -256,9 +259,7 @@ class VistaConfiguracion(ScrollView):
         # Paneles de cada pestaña: se muestra uno a la vez a la derecha del menú
         self.paneles = {
             "Mi perfil": contenido_der,
-            "Preferencias": contenido_der,
             "Notificaciones": PanelNotificaciones(),
-            "Seguridad": PanelSeguridad(al_cambiar_clave=self.al_cambiar_clave, al_cerrar_sesion=self.al_cerrar_sesion),
             "Privacidad": PanelPrivacidad(),
         }
         self.zona_der = BoxLayout(orientation="vertical", size_hint_y=None)
@@ -280,39 +281,7 @@ class VistaConfiguracion(ScrollView):
         if panel.parent is not self.zona_der:
             self.zona_der.clear_widgets()
             self.zona_der.add_widget(panel)
-        if titulo == "Preferencias":
-            # Se baja hasta Apariencia y se iluminan los bordes de Moneda/Idioma y Apariencia
-            Clock.schedule_once(lambda dt: self._mostrar_preferencias(), 0.1)
-        else:
-            self.scroll_y = 1
-            
-    def _mostrar_preferencias(self):
-        self.scroll_to(self.tarjeta2, padding=24, animate=True)
-        self._pulsar(self.fila_pildoras, radio=10, margen=6)
-        self._pulsar(self.tarjeta2, radio=12, margen=0)
-        
-    def _pulsar(self, widget, radio=12, margen=4):
-        """Ilumina el borde de un widget con un destello breve (dos pulsos) y luego lo quita."""
-        if getattr(widget, "_pulsando", False):
-            return
-        widget._pulsando = True
-        with widget.canvas.after:
-            color = Color(*tema.primario[:3], 0)
-            borde = Line(rounded_rectangle=(widget.x, widget.y, widget.width, widget.height, radio), width=2.2)
-            
-        def geometria(*a):
-            borde.rounded_rectangle = (widget.x - margen, widget.y - margen, widget.width + 2 * margen, widget.height + 2 * margen, radio)
-        geometria()
-        widget.bind(pos=geometria, size=geometria)
-        
-        def terminar(*a):
-            widget.unbind(pos=geometria, size=geometria)
-            widget.canvas.after.remove(color)
-            widget.canvas.after.remove(borde)
-            widget._pulsando = False
-        anim = (Animation(a=0.95, d=0.25) + Animation(a=0.2, d=0.3) + Animation(a=0.95, d=0.25) + Animation(a=0, d=0.8))
-        anim.bind(on_complete=terminar)
-        anim.start(color)
+        self.scroll_y = 1
             
     def _redibujar_btn_contorno(self, w):
         w.canvas.before.clear()
@@ -357,13 +326,11 @@ class VistaConfiguracion(ScrollView):
         self.lbl_c1_t.color = tema.texto_principal
         self.lbl_c1_s.color = tema.texto_atenuado
         self.lbl_fp.color = tema.texto_atenuado
-        self._redibujar_btn_contorno(self.btn_chg)
-        self.btn_chg.color = tema.primario
         self.lbl_tam.color = tema.texto_atenuado
         for lbl in self.etiquetas_campo:
             lbl.color = tema.texto_atenuado
-        self.in_nombre._al_cambiar_tema()
-        self.in_correo._al_cambiar_tema()
+        self.campo_nombre.actualizar_tema()
+        self.campo_correo.actualizar_tema()
         for b, m in self.botones_mon:
             b.activo = (m == self.moneda_seleccionada)
             b._actualizar_fondo()
@@ -376,24 +343,27 @@ class VistaConfiguracion(ScrollView):
             b.activo = (t == self.tema_seleccionado)
             b._actualizar_fondo()
         self.btn_guardar._actualizar_fondo()
-        for nombre in ("Notificaciones", "Seguridad", "Privacidad"):
+        for nombre in ("Notificaciones", "Privacidad"):
             self.paneles[nombre].actualizar_tema()
         
-    def guardar(self):
-        nombre_completo = self.in_nombre.text.strip() or "Steven Guarnizo"
-        partes = nombre_completo.split(" ", 1)
-        p_nombre = partes[0]
-        p_apellido = partes[1] if len(partes) > 1 else ""
+    def _refrescar_datos(self, *args):
+        u = estado.usuario_actual
+        self.campo_nombre.establecer_texto(f"{u.get('primer_nombre', '')} {u.get('apellido', '')}".strip())
+        self.campo_correo.establecer_texto(u.get("correo", ""))
         
-        estado.actualizar_perfil(
-            nombre=nombre_completo,
-            correo=self.in_correo.text.strip() or "nombre@gmail.com",
-            telefono=estado.usuario_actual.get("telefono", "+593 99 000 0000")
-        )
-        estado.usuario_actual["primer_nombre"] = p_nombre
-        estado.usuario_actual["apellido"] = p_apellido
+    def tiene_cambios_pendientes(self):
+        u = estado.usuario_actual
+        return self.moneda_seleccionada != u.get("moneda", "USD ($)") or self.idioma_seleccionado != u.get("idioma", "Español (ES)")
+        
+    def descartar_cambios(self):
+        """Vuelve las selecciones de moneda e idioma a lo último que se guardó."""
+        u = estado.usuario_actual
+        self._seleccionar_moneda(u.get("moneda", "USD ($)"))
+        self._seleccionar_idioma(u.get("idioma", "Español (ES)"))
+        
+    def guardar(self):
+        """Guarda moneda e idioma y los aplica a toda la app; nombre, correo y foto se editan desde el perfil."""
         estado.usuario_actual["moneda"] = self.moneda_seleccionada
         estado.usuario_actual["idioma"] = self.idioma_seleccionado
-        iniciales = (p_nombre[0] if p_nombre else "U") + (p_apellido[0] if p_apellido else "")
-        estado.usuario_actual["iniciales"] = iniciales.upper()
-        self.avatar_foto.establecer_texto(iniciales.upper())
+        if self.al_aplicar:
+            self.al_aplicar()

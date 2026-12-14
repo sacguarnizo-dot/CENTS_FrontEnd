@@ -20,6 +20,10 @@ from componentes.tarjetas import TarjetaBase, EntradaTexto
 from componentes.menu_filtro import abrir_menu
 from componentes.paginacion import FilaPaginacion
 from componentes.modales_edicion import ModalEditarGasto
+from componentes.acciones import crear_acciones
+from componentes.dialogos import ModalConfirmar
+from componentes.avisos import mostrar_aviso
+from exportar_pdf import exportar_gastos, ReportlabNoInstalado
 
 TAMANO_PAGINA = 10
 ETIQUETA_MES = "Este mes"
@@ -35,7 +39,7 @@ class VistaGastos(ScrollView):
         self.filtro_metodo = None
         self.pagina = 1
         self._construir_ui()
-        estado.bind(gastos=self.refrescar_tabla)
+        estado.bind(gastos=self.refrescar_tabla, cargando=self.refrescar_tabla)
         
     def _construir_ui(self):
         contenedor = BoxLayout(
@@ -65,6 +69,7 @@ class VistaGastos(ScrollView):
             width=160
         )
         self.btn_exportar.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w), state=lambda w, *a: self._redibujar_btn_contorno(w))
+        self.btn_exportar.bind(on_release=lambda *a: self._exportar())
         fila_acciones.add_widget(self.btn_exportar)
         contenedor.add_widget(fila_acciones)
         
@@ -273,6 +278,9 @@ class VistaGastos(ScrollView):
     # -------------------------------------------------------------------- tabla
     def _cargar_filas(self):
         self.caja_filas.clear_widgets()
+        if estado.cargando:
+            self.caja_filas.add_widget(Label(text="Cargando...", font_size="13sp", color=tema.texto_atenuado, size_hint_y=None, height=70))
+            return
         filtrados = self._registros_filtrados()
         total = len(filtrados)
         self.pagina = min(self.pagina, max(1, math.ceil(total / TAMANO_PAGINA)))
@@ -307,18 +315,7 @@ class VistaGastos(ScrollView):
             lbl_monto.bind(size=lbl_monto.setter('text_size'))
             fila.add_widget(lbl_monto)
             
-            btn_editar = Button(
-                text=md_icons.get("pencil-outline", "✎"),
-                font_name="Icons",
-                font_size="16sp",
-                color=tema.primario,
-                background_normal="",
-                background_down="",
-                background_color=[0, 0, 0, 0],
-                size_hint_x=0.08
-            )
-            btn_editar.bind(on_release=lambda *a, it=item: self._abrir_editar(it))
-            fila.add_widget(btn_editar)
+            fila.add_widget(crear_acciones(lambda it=item: self._abrir_editar(it), lambda it=item: self._confirmar_eliminar(it), size_hint_x=0.08))
             
             self._redibujar_linea_fila(fila)
             self.caja_filas.add_widget(fila)
@@ -334,6 +331,27 @@ class VistaGastos(ScrollView):
             
     def _abrir_editar(self, item):
         ModalEditarGasto(item).open()
+        
+    def _confirmar_eliminar(self, item):
+        ModalConfirmar("Eliminar gasto", "¿Seguro que quieres eliminar este registro? Esta acción no se puede deshacer.",
+                       al_confirmar=lambda: self._eliminar(item)).open()
+        
+    def _eliminar(self, item):
+        estado.eliminar_gasto(item["id"])
+        mostrar_aviso("Gasto eliminado")
+        
+    def _exportar(self):
+        registros = self._registros_filtrados()
+        if not registros:
+            return mostrar_aviso("No hay registros para exportar.", "error")
+        try:
+            ruta = exportar_gastos(registros)
+        except ReportlabNoInstalado:
+            return mostrar_aviso("Instala la librería reportlab para exportar a PDF.", "error")
+        except Exception:
+            return mostrar_aviso("No se pudo generar el PDF.", "error")
+        if ruta:
+            mostrar_aviso("PDF guardado correctamente.")
         
     def _al_cambiar_pagina(self, pagina):
         self.pagina = pagina

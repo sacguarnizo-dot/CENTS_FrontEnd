@@ -10,6 +10,11 @@ from kivy.graphics import Color, Rectangle
 from tema import tema
 from estado_app import estado
 from iconos import con_icono
+import i18n
+import sesion
+from servicios import auth as servicio_auth
+from componentes.avisos import mostrar_aviso
+from componentes.dialogos import ModalDecision
 from componentes.barra_lateral import MenuLateral
 from componentes.barra_superior import BarraSuperior
 from componentes.modales import ModalNuevoGasto, ModalNuevoIngreso, ModalConsejos
@@ -33,7 +38,7 @@ class PantallaPortalPrincipal(Screen):
             Color(*tema.fondo_app)
             Rectangle(pos=self.raiz.pos, size=self.raiz.size)
         self.raiz.bind(pos=lambda w, *a: self._redibujar_raiz(w), size=lambda w, *a: self._redibujar_raiz(w))
-        tema.bind(modo=self.al_cambiar_modo_global)
+        tema.enlazar_modo(self.al_cambiar_modo_global)
         
         # 1. Barra Lateral Izquierda
         self.barra_lateral = MenuLateral()
@@ -64,10 +69,7 @@ class PantallaPortalPrincipal(Screen):
             "gastos": VistaGastos(),
             "presupuestos": VistaPresupuestos(),
             "inversiones": VistaInversiones(),
-            "configuracion": VistaConfiguracion(
-                al_cambiar_clave=lambda: self._abrir_cambiar_clave("configuracion"),
-                al_cerrar_sesion=self.cerrar_sesion
-            ),
+            "configuracion": VistaConfiguracion(al_aplicar=self.aplicar_ajustes_globales),
             "perfil": VistaMiPerfil(
                 al_editar=lambda: self.navegar_a("editar_perfil"),
                 al_cambiar_clave=lambda: self._abrir_cambiar_clave("perfil"),
@@ -106,8 +108,13 @@ class PantallaPortalPrincipal(Screen):
                     except Exception as e:
                         pass
             
-    def navegar_a(self, nombre_vista):
+    def navegar_a(self, nombre_vista, forzar=False):
         if nombre_vista not in self.vistas:
+            return
+        # Si hay idioma/moneda sin guardar en Configuración, preguntar antes de salir
+        actual = getattr(self, "vista_activa_nombre", None)
+        if not forzar and actual == "configuracion" and nombre_vista != "configuracion" and self.vistas["configuracion"].tiene_cambios_pendientes():
+            self._preguntar_guardar(nombre_vista)
             return
             
         self.vista_activa_nombre = nombre_vista
@@ -129,7 +136,7 @@ class PantallaPortalPrincipal(Screen):
         elif nombre_vista == "inversiones":
             self.barra_superior.actualizar_encabezado("Inversiones", "Historial completo de tus movimientos.", texto_accion=None)
         elif nombre_vista == "configuracion":
-            self.barra_superior.actualizar_encabezado("Configuración", "Administra tu perfil, seguridad y preferencias.", texto_accion=None)
+            self.barra_superior.actualizar_encabezado("Configuración", "Administra tu perfil y tus preferencias.", texto_accion=None)
         elif nombre_vista == "perfil":
             self.barra_superior.actualizar_encabezado("Mi perfil", "Consulta y administra la información de tu cuenta.", texto_accion=None)
         elif nombre_vista == "editar_perfil":
@@ -137,6 +144,33 @@ class PantallaPortalPrincipal(Screen):
         elif nombre_vista == "cambiar_contrasena":
             self.barra_superior.actualizar_encabezado("Cambiar contraseña", "Actualiza tu contraseña para mantener protegida tu cuenta.", texto_accion=None)
             
+    def _preguntar_guardar(self, destino):
+        cfg = self.vistas["configuracion"]
+
+        def guardar_y_salir():
+            cfg.guardar()
+            self.navegar_a(destino, forzar=True)
+
+        def descartar_y_salir():
+            cfg.descartar_cambios()
+            self.navegar_a(destino, forzar=True)
+        dlg = ModalDecision("¿Guardar los cambios?", "Cambiaste el idioma o la moneda y aún no los guardas. ¿Quieres guardarlos antes de salir?",
+                            [("Descartar", descartar_y_salir, "contorno"), ("Guardar", guardar_y_salir, "primario")])
+        # si se cierra sin decidir, el menú lateral vuelve a marcar Configuración
+        dlg.bind(on_dismiss=lambda *a: self.barra_lateral.establecer_activo("configuracion") if self.vista_activa_nombre == "configuracion" else None)
+        dlg.open()
+        
+    def aplicar_ajustes_globales(self):
+        """Idioma/moneda guardados: se traduce y convierte toda la app al instante."""
+        u = estado.usuario_actual
+        i18n.aplicar_ajustes(u.get("idioma"), u.get("moneda"))
+        for vista in self.vistas.values():
+            if hasattr(vista, "actualizar_tema"):
+                vista.actualizar_tema()
+        self.vistas["inicio"].actualizar_datos()
+        self.vistas["perfil"].refrescar_perfil()
+        mostrar_aviso("Cambios guardados")
+        
     def _abrir_cambiar_clave(self, origen):
         self._origen_clave = origen
         self.navegar_a("cambiar_contrasena")
@@ -162,4 +196,11 @@ class PantallaPortalPrincipal(Screen):
         dlg.open()
         
     def cerrar_sesion(self):
+        sesion.limpiar()
+        servicio_auth.cerrar_sesion()
+        try:
+            self.manager.get_screen("login").limpiar()
+        except Exception:
+            pass
         self.manager.current = "login"
+        mostrar_aviso("Sesión cerrada", "info")

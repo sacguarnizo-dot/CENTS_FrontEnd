@@ -13,13 +13,16 @@ from kivy.uix.button import Button
 from kivy.graphics import Color, RoundedRectangle, Line
 from tema import tema
 from estado_app import estado, CATEGORIAS_INGRESO, METODOS_INGRESO
-from iconos import con_icono
+from iconos import con_icono, texto_variacion, texto_ahorro
 from kivymd.icon_definitions import md_icons
 from utilidades import mes_de, nombre_mes, etiqueta_mes_menu, meses_disponibles, fecha_orden
 from componentes.tarjetas import TarjetaBase, TarjetaMetrica, EntradaTexto, EntradaEstilizada
 from componentes.menu_filtro import abrir_menu
 from componentes.paginacion import FilaPaginacion
 from componentes.modales_edicion import ModalEditarIngreso
+from componentes.acciones import crear_acciones
+from componentes.dialogos import ModalConfirmar
+from componentes.avisos import mostrar_aviso
 
 TAMANO_PAGINA = 7
 ETIQUETA_MES = "Este mes"
@@ -35,7 +38,7 @@ class VistaIngresos(ScrollView):
         self.filtro_metodo = None
         self.pagina = 1
         self._construir_ui()
-        estado.bind(ingresos=self.refrescar_tabla, total_ingresado=self._actualizar_kpis, ingreso_mes_actual=self._actualizar_kpis)
+        estado.bind(ingresos=self.refrescar_tabla, total_ingresado=self._actualizar_kpis, ingreso_mes_actual=self._actualizar_kpis, cargando=self.refrescar_tabla)
         
     def _construir_ui(self):
         contenedor = BoxLayout(
@@ -52,7 +55,7 @@ class VistaIngresos(ScrollView):
         self.tarjeta1 = TarjetaMetrica(
             titulo="Total Ingresado",
             valor=f"$ {estado.total_ingresado:,.2f}",
-            texto_badge=con_icono("18.2% vs. mes anterior", "trending-up"),
+            texto_badge=texto_variacion(estado.variacion_ingresos()),
             es_positivo=True
         )
         self.tarjeta2 = TarjetaMetrica(
@@ -63,7 +66,7 @@ class VistaIngresos(ScrollView):
         self.tarjeta3 = TarjetaMetrica(
             titulo="Ingresos del Mes Actual",
             valor=f"$ {estado.ingreso_mes_actual:,.2f}",
-            texto_badge=con_icono("3.5% de tus gastos", "trending-up"),
+            texto_badge=texto_ahorro(estado.ahorro_mes()),
             es_positivo=True
         )
         
@@ -239,6 +242,9 @@ class VistaIngresos(ScrollView):
     # -------------------------------------------------------------------- tabla
     def _cargar_filas(self):
         self.caja_filas.clear_widgets()
+        if estado.cargando:
+            self.caja_filas.add_widget(Label(text="Cargando...", font_size="13sp", color=tema.texto_atenuado, size_hint_y=None, height=70))
+            return
         filtrados = self._registros_filtrados()
         total = len(filtrados)
         self.pagina = min(self.pagina, max(1, math.ceil(total / TAMANO_PAGINA)))
@@ -276,9 +282,7 @@ class VistaIngresos(ScrollView):
             lbl_monto.bind(size=lbl_monto.setter('text_size'))
             fila.add_widget(lbl_monto)
             
-            btn_editar = Button(text=md_icons.get("pencil-outline", ""), font_name="Icons", font_size="15sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint_x=0.08)
-            btn_editar.bind(on_release=lambda *a, it=item: self._abrir_editar(it))
-            fila.add_widget(btn_editar)
+            fila.add_widget(crear_acciones(lambda it=item: self._abrir_editar(it), lambda it=item: self._confirmar_eliminar(it), size_hint_x=0.08))
             
             self.caja_filas.add_widget(fila)
             
@@ -292,6 +296,14 @@ class VistaIngresos(ScrollView):
             
     def _abrir_editar(self, item):
         ModalEditarIngreso(item).open()
+        
+    def _confirmar_eliminar(self, item):
+        ModalConfirmar("Eliminar ingreso", "¿Seguro que quieres eliminar este registro? Esta acción no se puede deshacer.",
+                       al_confirmar=lambda: self._eliminar(item)).open()
+        
+    def _eliminar(self, item):
+        estado.eliminar_ingreso(item["id"])
+        mostrar_aviso("Ingreso eliminado")
         
     def _al_cambiar_pagina(self, pagina):
         self.pagina = pagina
@@ -314,6 +326,8 @@ class VistaIngresos(ScrollView):
         
     def _actualizar_kpis(self, *args):
         self.tarjeta1.actualizar_valor(f"$ {estado.total_ingresado:,.2f}")
+        self.tarjeta1.badge.etiqueta.text = texto_variacion(estado.variacion_ingresos())
+        self.tarjeta3.badge.etiqueta.text = texto_ahorro(estado.ahorro_mes())
         self.tarjeta2.actualizar_valor(f"$ {estado.calcular_ingreso_promedio():,.2f}")
         self.tarjeta3.actualizar_valor(f"$ {estado.ingreso_mes_actual:,.2f}")
         

@@ -6,7 +6,7 @@ CENTS - Barra de paginación real
 
 Muestra "Mostrando 1 - 10 de 24 movimientos" y los botones de página, calculados a partir
 del total y del tamaño de página. Los números se muestran de 3 en 3 (1 2 3 / 4 5 6 ...);
-la flecha → avanza a la página siguiente y ← aparece cuando hay páginas anteriores ocultas.
+la flecha → muestra el siguiente grupo de 3 páginas y ← regresa al grupo anterior (solo aparecen si hacen falta).
 """
 import os
 import sys
@@ -70,12 +70,12 @@ class FilaPaginacion(BoxLayout):
         paginas = self.paginas
         inicio = ((self.pagina - 1) // BOTONES_VISIBLES) * BOTONES_VISIBLES + 1
         fin = min(inicio + BOTONES_VISIBLES - 1, paginas)
-        if inicio > 1:
-            self.caja.add_widget(self._crear_boton(icono("arrow-left"), destino=self.pagina - 1))
+        if inicio > 1:  # ← regresa al grupo anterior (p. ej. de 4-6 a 1-3)
+            self.caja.add_widget(self._crear_boton(icono("arrow-left"), destino=inicio - BOTONES_VISIBLES))
         for n in range(inicio, fin + 1):
             self.caja.add_widget(self._crear_boton(str(n), activo=(n == self.pagina), destino=n))
-        if self.pagina < paginas:
-            self.caja.add_widget(self._crear_boton(icono("arrow-right"), destino=self.pagina + 1))
+        if fin < paginas:  # → muestra el siguiente grupo (p. ej. de 1-3 a 4-6)
+            self.caja.add_widget(self._crear_boton(icono("arrow-right"), destino=fin + 1))
 
     def ir_a(self, pagina):
         if pagina is None or pagina == self.pagina:

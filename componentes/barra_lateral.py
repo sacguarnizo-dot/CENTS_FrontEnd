@@ -61,7 +61,7 @@ class BotonElementoMenu(ButtonBehavior, BoxLayout):
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo, state=self._actualizar_fondo, activo=self._actualizar_fondo)
         aplicar_efecto_boton(self, radio=8)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         self._actualizar_fondo()
         
     def _actualizar_fondo(self, *args):
@@ -102,7 +102,7 @@ class MenuLateral(BoxLayout):
         )
         self.botones_menu = {}
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         self._construir_ui()
         
     def _actualizar_fondo(self, *args):
@@ -178,7 +178,7 @@ class MenuLateral(BoxLayout):
         self.tarjeta_consejo = BoxLayout(
             orientation="vertical",
             size_hint_y=None,
-            height=130,
+            height=142,
             padding=[14, 12, 14, 12],
             spacing=6
         )
@@ -224,11 +224,10 @@ class MenuLateral(BoxLayout):
             background_normal="",
             background_down="",
             background_color=[0, 0, 0, 0],
-            size_hint_y=None,
-            height=26,
-            halign="left"
+            size_hint=(None, None),
+            size=(128, 28)
         )
-        self.btn_ver_consejos.bind(size=self.btn_ver_consejos.setter('text_size'))
+        self.btn_ver_consejos.efecto_radio = 14
         self.btn_ver_consejos.bind(on_release=lambda *a: self.mostrar_consejos())
         self.tarjeta_consejo.add_widget(self.btn_ver_consejos)
         

@@ -20,6 +20,11 @@ from componentes.tarjetas import TarjetaBase, EntradaTexto
 from componentes.menu_filtro import abrir_menu
 from componentes.paginacion import FilaPaginacion
 from componentes.modales_edicion import ModalEditarInversionFija, ModalEditarInversionVariable
+from componentes.acciones import crear_acciones
+from componentes.dialogos import ModalConfirmar
+from componentes.avisos import mostrar_aviso
+from exportar_pdf import exportar_inversiones, ReportlabNoInstalado
+from i18n import simbolo, a_moneda
 
 TAMANO_PAGINA = 5
 ETIQUETA_MES = "Este mes"
@@ -28,10 +33,10 @@ ETIQUETA_MONTO = "Monto"
 
 # (mínimo, máximo) -> texto. El máximo no se incluye; None = sin tope.
 RANGOS_MONTO = [
-    ((0, 100), "Menos de $100"),
-    ((100, 500), "$100 – $500"),
-    ((500, 1000), "$500 – $1,000"),
-    ((1000, None), "Más de $1,000"),
+    ((0, 100), "Menos de {s}100"),
+    ((100, 500), "{s}100 – {s}500"),
+    ((500, 1000), "{s}500 – {s}1,000"),
+    ((1000, None), "Más de {s}1,000"),
 ]
 
 class VistaInversiones(ScrollView):
@@ -44,7 +49,7 @@ class VistaInversiones(ScrollView):
         self.pagina_f = 1
         self.pagina_v = 1
         self._construir_ui()
-        estado.bind(inversiones_renta_fija=self.refrescar_tablas, inversiones_renta_variable=self.refrescar_tablas)
+        estado.bind(inversiones_renta_fija=self.refrescar_tablas, inversiones_renta_variable=self.refrescar_tablas, cargando=self.refrescar_tablas)
         
     def _construir_ui(self):
         contenedor = BoxLayout(
@@ -82,6 +87,7 @@ class VistaInversiones(ScrollView):
             Color(*tema.borde)
             Line(rounded_rectangle=(self.btn_exportar.x, self.btn_exportar.y, self.btn_exportar.width, self.btn_exportar.height, 8), width=1)
         self.btn_exportar.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w))
+        self.btn_exportar.bind(on_release=lambda *a: self._exportar())
         barra_filtros.add_widget(self.btn_exportar)
         
         contenedor.add_widget(barra_filtros)
@@ -108,12 +114,12 @@ class VistaInversiones(ScrollView):
         
         self.celdas_enc_f = [
             self._crear_celda_enc("FECHA", 0.12),
-            self._crear_celda_enc("DESCRIPCIÓN", 0.28),
+            self._crear_celda_enc("DESCRIPCIÓN", 0.26),
             self._crear_celda_enc("ENTIDAD", 0.22),
             self._crear_celda_enc("TASA", 0.10),
             self._crear_celda_enc("DIAS", 0.08),
             self._crear_celda_enc("MONTO", 0.14, alineacion="right"),
-            self._crear_celda_enc("ACCIONES", 0.06, alineacion="center")
+            self._crear_celda_enc("ACCIONES", 0.08, alineacion="center")
         ]
         for c in self.celdas_enc_f:
             self.enc_f.add_widget(c)
@@ -151,14 +157,14 @@ class VistaInversiones(ScrollView):
         
         self.celdas_enc_v = [
             self._crear_celda_enc("FECHA", 0.10),
-            self._crear_celda_enc("ACCION", 0.28),
+            self._crear_celda_enc("ACCION", 0.26),
             self._crear_celda_enc("BROKER", 0.14),
             self._crear_celda_enc("COSTO", 0.08),
             self._crear_celda_enc("CANT", 0.07),
             self._crear_celda_enc("MONTO", 0.11, alineacion="right"),
             self._crear_celda_enc("COMISION", 0.09, alineacion="right"),
             self._crear_celda_enc("COSTO TOTAL", 0.11, alineacion="right"),
-            self._crear_celda_enc("ACC", 0.05, alineacion="center")
+            self._crear_celda_enc("ACC", 0.07, alineacion="center")
         ]
         for c in self.celdas_enc_v:
             self.enc_v.add_widget(c)
@@ -214,7 +220,7 @@ class VistaInversiones(ScrollView):
     def _texto_monto(self):
         for rango, texto in RANGOS_MONTO:
             if rango == self.filtro_monto:
-                return texto
+                return texto.format(s=simbolo())
         return ETIQUETA_MONTO
         
     def _actualizar_botones_filtros(self):
@@ -247,7 +253,7 @@ class VistaInversiones(ScrollView):
         abrir_menu(self.btn_ent, opciones, self.filtro_entidad, self._elegir_entidad, ancho=240)
         
     def _abrir_menu_monto(self):
-        opciones = [(None, "Cualquier monto")] + [(rango, texto) for rango, texto in RANGOS_MONTO]
+        opciones = [(None, "Cualquier monto")] + [(rango, texto.format(s=simbolo())) for rango, texto in RANGOS_MONTO]
         abrir_menu(self.btn_mon, opciones, self.filtro_monto, self._elegir_monto, ancho=200)
         
     def _elegir_mes(self, valor):
@@ -279,7 +285,8 @@ class VistaInversiones(ScrollView):
             return False
         if self.filtro_monto is not None:
             minimo, maximo = self.filtro_monto
-            if item["monto"] < minimo or (maximo is not None and item["monto"] >= maximo):
+            monto = a_moneda(item["monto"])  # los rangos se leen en la moneda elegida
+            if monto < minimo or (maximo is not None and monto >= maximo):
                 return False
         return True
         
@@ -294,6 +301,9 @@ class VistaInversiones(ScrollView):
     # ------------------------------------------------------------------- tablas
     def _cargar_filas_fija(self):
         self.caja_filas_fija.clear_widgets()
+        if estado.cargando:
+            self.caja_filas_fija.add_widget(Label(text="Cargando...", font_size="13sp", color=tema.texto_atenuado, size_hint_y=None, height=70))
+            return
         filtrados = self._filtrados_fija()
         total = len(filtrados)
         self.pagina_f = min(self.pagina_f, max(1, math.ceil(total / TAMANO_PAGINA)))
@@ -314,7 +324,7 @@ class VistaInversiones(ScrollView):
             lbl_d.bind(size=lbl_d.setter('text_size'))
             fila.add_widget(lbl_d)
             
-            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.28, halign="left")
+            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.26, halign="left")
             lbl_desc.bind(size=lbl_desc.setter('text_size'))
             fila.add_widget(lbl_desc)
             
@@ -334,9 +344,7 @@ class VistaInversiones(ScrollView):
             lbl_m.bind(size=lbl_m.setter('text_size'))
             fila.add_widget(lbl_m)
             
-            btn_editar = Button(text=md_icons.get("pencil-outline", ""), font_name="Icons", font_size="14sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint_x=0.06)
-            btn_editar.bind(on_release=lambda *a, it=item: ModalEditarInversionFija(it).open())
-            fila.add_widget(btn_editar)
+            fila.add_widget(crear_acciones(lambda it=item: ModalEditarInversionFija(it).open(), lambda it=item: self._confirmar_eliminar_fija(it), size_hint_x=0.08, tam_fuente="14sp"))
             
             self.caja_filas_fija.add_widget(fila)
             
@@ -345,6 +353,9 @@ class VistaInversiones(ScrollView):
             
     def _cargar_filas_var(self):
         self.caja_filas_var.clear_widgets()
+        if estado.cargando:
+            self.caja_filas_var.add_widget(Label(text="Cargando...", font_size="13sp", color=tema.texto_atenuado, size_hint_y=None, height=70))
+            return
         filtrados = self._filtrados_var()
         total = len(filtrados)
         self.pagina_v = min(self.pagina_v, max(1, math.ceil(total / TAMANO_PAGINA)))
@@ -365,7 +376,7 @@ class VistaInversiones(ScrollView):
             lbl_d.bind(size=lbl_d.setter('text_size'))
             fila.add_widget(lbl_d)
             
-            lbl_acc = Label(text=f"[b]{item['accion']}[/b]", markup=True, font_size="12sp", color=tema.texto_principal, size_hint_x=0.28, halign="left")
+            lbl_acc = Label(text=f"[b]{item['accion']}[/b]", markup=True, font_size="12sp", color=tema.texto_principal, size_hint_x=0.26, halign="left")
             lbl_acc.bind(size=lbl_acc.setter('text_size'))
             fila.add_widget(lbl_acc)
             
@@ -393,9 +404,7 @@ class VistaInversiones(ScrollView):
             lbl_tot.bind(size=lbl_tot.setter('text_size'))
             fila.add_widget(lbl_tot)
             
-            btn_editar = Button(text=md_icons.get("pencil-outline", ""), font_name="Icons", font_size="14sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint_x=0.05)
-            btn_editar.bind(on_release=lambda *a, it=item: ModalEditarInversionVariable(it).open())
-            fila.add_widget(btn_editar)
+            fila.add_widget(crear_acciones(lambda it=item: ModalEditarInversionVariable(it).open(), lambda it=item: self._confirmar_eliminar_var(it), size_hint_x=0.07, tam_fuente="14sp"))
             
             self.caja_filas_var.add_widget(fila)
             
@@ -408,6 +417,34 @@ class VistaInversiones(ScrollView):
             Color(*tema.borde_claro)
             Line(points=[w.x, w.y, w.x + w.width, w.y], width=1)
             
+    def _confirmar_eliminar_fija(self, item):
+        ModalConfirmar("Eliminar inversión", "¿Seguro que quieres eliminar este registro? Esta acción no se puede deshacer.",
+                       al_confirmar=lambda: self._eliminar("fija", item)).open()
+        
+    def _confirmar_eliminar_var(self, item):
+        ModalConfirmar("Eliminar inversión", "¿Seguro que quieres eliminar este registro? Esta acción no se puede deshacer.",
+                       al_confirmar=lambda: self._eliminar("variable", item)).open()
+        
+    def _eliminar(self, tipo, item):
+        if tipo == "fija":
+            estado.eliminar_inversion_fija(item["id"])
+        else:
+            estado.eliminar_inversion_variable(item["id"])
+        mostrar_aviso("Inversión eliminada")
+        
+    def _exportar(self):
+        fija, var = self._filtrados_fija(), self._filtrados_var()
+        if not fija and not var:
+            return mostrar_aviso("No hay registros para exportar.", "error")
+        try:
+            ruta = exportar_inversiones(fija, var)
+        except ReportlabNoInstalado:
+            return mostrar_aviso("Instala la librería reportlab para exportar a PDF.", "error")
+        except Exception:
+            return mostrar_aviso("No se pudo generar el PDF.", "error")
+        if ruta:
+            mostrar_aviso("PDF guardado correctamente.")
+        
     def _al_cambiar_pagina_f(self, pagina):
         self.pagina_f = pagina
         self._cargar_filas_fija()

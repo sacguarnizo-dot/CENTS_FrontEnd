@@ -15,19 +15,22 @@ from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 from kivy.uix.textinput import TextInput
 from kivy.uix.behaviors import ButtonBehavior
-from kivy.graphics import Color, RoundedRectangle, Ellipse, Line
+from kivy.graphics import Color, RoundedRectangle, Ellipse, Line, Rectangle
+from kivy.clock import Clock
+from kivy.core.image import Image as CoreImage
 from kivy.properties import ListProperty, StringProperty, BooleanProperty, NumericProperty
 from kivy.animation import Animation
 from tema import tema
 from efectos import gestor_hover
 from iconos import glifo
+from estado_app import estado
 
 class AvatarCircular(BoxLayout):
     """Avatar circular centrado que actualiza su elipse reactivamente con su pos y size."""
     texto = StringProperty("U")
     diametro = NumericProperty(40)
     
-    def __init__(self, texto="U", diametro=40, color_fondo=None, color_texto=[1, 1, 1, 1], **kwargs):
+    def __init__(self, texto="U", diametro=40, color_fondo=None, color_texto=[1, 1, 1, 1], usuario=False, **kwargs):
         super().__init__(
             orientation="vertical",
             size_hint=(None, None),
@@ -50,14 +53,40 @@ class AvatarCircular(BoxLayout):
         self.lbl.bind(size=self.lbl.setter('text_size'))
         self.add_widget(self.lbl)
         
+        self._textura = None
         self.bind(pos=self._actualizar_canvas, size=self._actualizar_canvas)
+        self._actualizar_canvas()
+        if usuario:  # avatar del usuario: sigue sus iniciales y su foto de perfil
+            estado.bind(usuario_actual=self._sincronizar_usuario)
+            self._sincronizar_usuario()
+        
+    def _sincronizar_usuario(self, *args):
+        u = estado.usuario_actual
+        self.establecer_texto((u.get("iniciales") or "U")[:2])
+        self.establecer_foto(u.get("foto", ""))
+        
+    def establecer_foto(self, ruta):
+        """Muestra la foto recortada en círculo; sin foto vuelve a las iniciales."""
+        self._textura = None
+        if ruta and os.path.isfile(ruta):
+            try:
+                tex = CoreImage(ruta).texture
+                lado = min(tex.width, tex.height)
+                self._textura = tex.get_region((tex.width - lado) // 2, (tex.height - lado) // 2, lado, lado)
+            except Exception:
+                self._textura = None
+        self.lbl.opacity = 0 if self._textura else 1
         self._actualizar_canvas()
         
     def _actualizar_canvas(self, *args):
         self.canvas.before.clear()
         with self.canvas.before:
-            Color(*self._color_fondo)
-            Ellipse(pos=self.pos, size=self.size)
+            if self._textura is not None:
+                Color(1, 1, 1, 1)
+                Ellipse(pos=self.pos, size=self.size, texture=self._textura)
+            else:
+                Color(*self._color_fondo)
+                Ellipse(pos=self.pos, size=self.size)
             
     def establecer_color(self, color):
         self._color_fondo = color
@@ -86,7 +115,7 @@ class BotonPildora(Button):
         self.bold = True
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo, state=self._actualizar_fondo, activo=self._actualizar_fondo)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         self._actualizar_fondo()
         
     def _actualizar_fondo(self, *args):
@@ -156,8 +185,17 @@ class EntradaTexto(TextInput):
             self._color_borde = Color(*tema.borde)
             self._line_borde = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, 8), width=1)
 
+        # Cursor de texto propio ("|" parpadeante): el nativo se oculta para que siempre se vea y combine con la app
+        self.cursor_color = [0, 0, 0, 0]
+        self._caret_visible = True
+        self._caret_evento = None
+        with self.canvas.after:
+            self._c_caret = Color(*tema.primario[:3], 0)
+            self._r_caret = Rectangle(pos=self.pos, size=(2, 0))
+        self._trigger_caret = Clock.create_trigger(self._actualizar_caret, -1)
+        self.bind(cursor=self._mover_caret, text=self._mover_caret, scroll_x=self._mover_caret, pos=self._mover_caret, size=self._mover_caret)
         self.bind(pos=self._actualizar_geometria, size=self._actualizar_geometria, focus=self._actualizar_foco)
-        tema.bind(modo=self._al_cambiar_tema)
+        tema.enlazar_modo(self._al_cambiar_tema)
         self._objetivo_hover = gestor_hover.registrar(self, self._al_hover, "ibeam")
         self._aplicar_estado(animar=False)
 
@@ -173,12 +211,46 @@ class EntradaTexto(TextInput):
 
     def _actualizar_foco(self, *args):
         self._aplicar_estado(animar=True)
+        if self.focus:
+            self._caret_visible = True
+            if self._caret_evento is None:
+                self._caret_evento = Clock.schedule_interval(self._parpadear, 0.5)
+        elif self._caret_evento is not None:
+            self._caret_evento.cancel()
+            self._caret_evento = None
+        self._trigger_caret()
+        
+    def _mover_caret(self, *args):
+        """Cada vez que el cursor se mueve o se escribe, el cursor queda fijo un instante y luego sigue parpadeando."""
+        self._caret_visible = True
+        if self._caret_evento is not None:
+            self._caret_evento.cancel()
+            self._caret_evento = Clock.schedule_interval(self._parpadear, 0.5)
+        self._trigger_caret()
+        
+    def _parpadear(self, dt):
+        self._caret_visible = not self._caret_visible
+        self._actualizar_caret()
+        
+    def _actualizar_caret(self, *args):
+        if not self.focus:
+            self._c_caret.a = 0
+            return
+        alto = self.line_height
+        try:
+            x = self.cursor_pos[0]
+        except Exception:
+            x = self.x + self.padding[0]
+        self._r_caret.pos = (x, self.top - self.padding[1] - alto)
+        self._r_caret.size = (max(1.5, self.cursor_width), alto)
+        self._c_caret.rgb = tuple(tema.primario[:3])
+        self._c_caret.a = 1 if self._caret_visible else 0
 
     def _al_cambiar_tema(self, *args):
         self.foreground_color = tema.texto_principal
         self.hint_text_color = tema.texto_placeholder
-        self.cursor_color = tema.primario
         self._aplicar_estado(animar=False)
+        self._trigger_caret()
 
     @staticmethod
     def _mezclar(a, b, t):
@@ -224,7 +296,7 @@ class TarjetaBase(BoxLayout):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         
     def _actualizar_fondo(self, *args):
         self.canvas.before.clear()
@@ -252,7 +324,7 @@ class BadgeEstado(BoxLayout):
         self.add_widget(self.etiqueta)
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         self._actualizar_fondo()
         
     def _actualizar_fondo(self, *args):
@@ -331,7 +403,7 @@ class TarjetaMetrica(TarjetaBase):
             fila_inferior.add_widget(self.lbl_sub)
             
         self.add_widget(fila_inferior)
-        tema.bind(modo=self.actualizar_tema)
+        tema.enlazar_modo(self.actualizar_tema)
         
     def actualizar_valor(self, nuevo_valor):
         self.valor_str = nuevo_valor
@@ -354,7 +426,7 @@ class BarraProgreso(Widget):
         if color_relleno:
             self.color_relleno = color_relleno
         self.bind(pos=self._actualizar, size=self._actualizar, progreso=self._actualizar)
-        tema.bind(modo=self._actualizar)
+        tema.enlazar_modo(self._actualizar)
         
     def _actualizar(self, *args):
         self.canvas.clear()
@@ -423,7 +495,7 @@ class TarjetaPresupuestoCategoria(TarjetaBase):
         fila_prog.add_widget(self.lbl_pct)
         
         self.add_widget(fila_prog)
-        tema.bind(modo=self.actualizar_tema)
+        tema.enlazar_modo(self.actualizar_tema)
         
     def actualizar_tema(self, *args):
         self.lbl_cat.color = tema.texto_principal
@@ -444,7 +516,7 @@ class BotonPrimario(Button):
         self.efecto_sobre_primario = lambda: not self.es_contorno
         self.bold = True
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo, state=self._actualizar_fondo)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         self._actualizar_fondo()
         
     def _actualizar_fondo(self, *args):
@@ -475,7 +547,7 @@ class InsigniaIcono(Label):
                          size_hint=(None, None), size=(tam, tam), **kwargs)
         self.relleno = relleno
         self.bind(pos=self._dibujar, size=self._dibujar)
-        tema.bind(modo=self._dibujar)
+        tema.enlazar_modo(self._dibujar)
         self._dibujar()
 
     def _dibujar(self, *args):

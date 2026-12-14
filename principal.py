@@ -42,12 +42,18 @@ from kivy.uix.screenmanager import ScreenManager, FadeTransition
 from tema import tema
 from estado_app import estado
 from efectos import instalar_efectos
+import i18n
+import sesion
+from servicios.sincronizador import activar_datos
 from pantallas.pantallas_autenticacion import PantallaLogin, PantallaRegistro, PantallaRecuperarContrasena
 from pantallas.portal_principal import PantallaPortalPrincipal
 
 class AplicacionCents(MDApp):
     def build(self):
         instalar_efectos()  # hover/pulsacion animados en todos los botones (antes de crear widgets)
+        i18n.instalar()  # traduccion y conversion de moneda automaticas en todos los textos
+        u = estado.usuario_actual
+        i18n.configurar(u.get("idioma"), u.get("moneda"))
         self.title = "CENTS - Finanzas Bajo Control"
         self.theme_cls.theme_style = "Light"
         self.theme_cls.primary_palette = "Blue"
@@ -66,8 +72,16 @@ class AplicacionCents(MDApp):
         self.portal = PantallaPortalPrincipal(name="portal_principal")
         sm.add_widget(self.portal)
         
-        # Iniciar en el portal principal
-        sm.current = "portal_principal"
+        # Arranca en el login, salvo que haya una sesion guardada (o CENTS_SALTAR_LOGIN=1 para desarrollar)
+        guardada = sesion.cargar()
+        if guardada:
+            estado.cargar_usuario(guardada.get("usuario") or {})
+            activar_datos(estado, guardada["token"])
+            sm.current = "portal_principal"
+        elif os.environ.get("CENTS_SALTAR_LOGIN"):
+            sm.current = "portal_principal"
+        else:
+            sm.current = "login"
         
         return sm
 

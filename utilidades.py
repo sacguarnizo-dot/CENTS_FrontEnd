@@ -75,6 +75,16 @@ def _mes_anterior(clave):
     return (y - 1, 12) if m == 1 else (y, m - 1)
 
 
+def mes_anterior(clave):
+    return _mes_anterior(clave)
+
+
+def restar_meses(clave, n):
+    for _ in range(n):
+        clave = _mes_anterior(clave)
+    return clave
+
+
 def en_mes_actual(texto):
     return mes_de(texto) == mes_actual()
 

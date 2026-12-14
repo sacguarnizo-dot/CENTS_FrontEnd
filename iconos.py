@@ -34,3 +34,17 @@ def con_icono(texto, nombre, derecha=False, separacion="  "):
     if not texto:
         return ic
     return f"{texto}{separacion}{ic}" if derecha else f"{ic}{separacion}{texto}"
+
+
+def texto_variacion(pct):
+    """Texto de un badge 'x% vs. mes anterior' con su icono (flecha arriba/abajo); sin datos previos avisa."""
+    if pct is None:
+        return con_icono("Sin datos del mes anterior", "minus")
+    return con_icono(f"{abs(pct):.1f}% vs. mes anterior", "trending-up" if pct >= 0 else "trending-down")
+
+
+def texto_ahorro(pct):
+    """Texto del badge de ahorro del mes (porcentaje de los ingresos que no se gastó)."""
+    if pct is None:
+        return con_icono("Sin ingresos este mes", "minus")
+    return con_icono(f"Ahorro del mes: {pct:.1f}%", "piggy-bank-outline")

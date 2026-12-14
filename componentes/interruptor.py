@@ -30,7 +30,7 @@ class Interruptor(ButtonBehavior, Widget):
         self.posicion = 1.0 if activo else 0.0
         self.bind(pos=self._dibujar, size=self._dibujar, posicion=self._dibujar, disabled=self._dibujar)
         self.bind(activo=self._animar)
-        tema.bind(modo=self._dibujar)
+        tema.enlazar_modo(self._dibujar)
         aplicar_efecto_boton(self, radio=13)
         self._dibujar()
 

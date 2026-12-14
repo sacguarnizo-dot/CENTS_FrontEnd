@@ -14,6 +14,43 @@ from kivy.uix.widget import Widget
 from kivy.uix.checkbox import CheckBox
 from kivy.graphics import Color, Rectangle, RoundedRectangle, Ellipse
 from tema import tema
+import re
+import sesion
+from servicios import auth as servicio_auth
+from servicios.tareas import ejecutar_async
+from servicios.sincronizador import activar_datos
+from componentes.avisos import mostrar_aviso
+
+_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _clave_valida(c):
+    return len(c) >= 8 and re.search(r"[A-Za-z]", c) is not None and re.search(r"\d", c) is not None
+
+
+def _error(mensaje, campo=None):
+    mostrar_aviso(mensaje, "error")
+    if campo is not None:
+        campo.focus = True
+
+
+def _ejecutar(boton, texto_original, texto_ocupado, funcion, al_ok):
+    """Corre `funcion` en segundo plano con el botón en estado 'cargando'; los errores salen como aviso."""
+    boton.disabled = True
+    boton.text = texto_ocupado
+
+    def restaurar():
+        boton.disabled = False
+        boton.text = texto_original
+
+    def ok(resultado):
+        restaurar()
+        al_ok(resultado)
+
+    def fallo(e):
+        restaurar()
+        mostrar_aviso(getattr(e, "mensaje", "No se pudo conectar con el servidor."), "error")
+    ejecutar_async(funcion, ok, fallo)
 from estado_app import estado
 from iconos import con_icono, glifo
 from componentes.tarjetas import BotonPrimario, EntradaTexto, EntradaEstilizada
@@ -147,9 +184,10 @@ class PantallaLogin(Screen):
         
         formulario.add_widget(self._crear_etiqueta("CONTRASEÑA"))
         self.in_clave = EntradaTexto(hint_text="Ingresa tu contraseña", password=True)
+        self.in_clave.bind(on_text_validate=lambda *a: self.iniciar_sesion())
         formulario.add_widget(self.in_clave)
         
-        btn_iniciar = BotonPrimario(text="Iniciar sesión", size_hint_y=None, height=44)
+        btn_iniciar = self.btn_iniciar = BotonPrimario(text="Iniciar sesión", size_hint_y=None, height=44)
         btn_iniciar.bind(on_release=lambda *a: self.iniciar_sesion())
         formulario.add_widget(btn_iniciar)
         
@@ -200,7 +238,22 @@ class PantallaLogin(Screen):
             Rectangle(pos=w.pos, size=w.size)
             
     def iniciar_sesion(self):
+        correo, clave = self.in_correo.text.strip(), self.in_clave.text
+        if not _CORREO.match(correo):
+            return _error("Ingresa un correo electrónico válido.", self.in_correo)
+        if not clave:
+            return _error("Ingresa tu contraseña.", self.in_clave)
+        _ejecutar(self.btn_iniciar, "Iniciar sesión", "Iniciando sesión...", lambda: servicio_auth.iniciar_sesion(correo, clave), self._sesion_iniciada)
+        
+    def _sesion_iniciada(self, datos):
+        sesion.guardar(datos.get("token"), datos.get("usuario"))
+        estado.cargar_usuario(datos.get("usuario") or {})
+        activar_datos(estado, datos.get("token"))
         self.manager.current = "portal_principal"
+        
+    def limpiar(self):
+        self.in_correo.text = ""
+        self.in_clave.text = ""
         
     def ir_a(self, nombre_pantalla):
         self.manager.current = nombre_pantalla
@@ -257,18 +310,19 @@ class PantallaRegistro(Screen):
         # Confirmar Contraseña
         formulario.add_widget(self._crear_etiqueta("CONFIRMAR CONTRASEÑA"))
         self.in_clave2 = EntradaTexto(hint_text="Repite tu contraseña", password=True)
+        self.in_clave2.bind(on_text_validate=lambda *a: self.registrar())
         formulario.add_widget(self.in_clave2)
         
         # Checkbox términos
         fila_chk = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=28)
-        self.chk = CheckBox(active=True, size_hint=(None, None), size=(24, 24), color=tema.primario)
+        self.chk = CheckBox(active=False, size_hint=(None, None), size=(24, 24), color=tema.primario)
         lbl_term = Label(text="Acepto los términos y condiciones", font_size="12sp", color=tema.texto_secundario, halign="left")
         lbl_term.bind(size=lbl_term.setter('text_size'))
         fila_chk.add_widget(self.chk)
         fila_chk.add_widget(lbl_term)
         formulario.add_widget(fila_chk)
         
-        btn_crear = BotonPrimario(text="Crear cuenta", size_hint_y=None, height=44)
+        btn_crear = self.btn_crear = BotonPrimario(text="Crear cuenta", size_hint_y=None, height=44)
         btn_crear.bind(on_release=lambda *a: self.registrar())
         formulario.add_widget(btn_crear)
         
@@ -308,6 +362,25 @@ class PantallaRegistro(Screen):
             Rectangle(pos=w.pos, size=w.size)
             
     def registrar(self):
+        nombre, correo = self.in_nombre.text.strip(), self.in_correo.text.strip()
+        clave, clave2 = self.in_clave.text, self.in_clave2.text
+        if len(nombre) < 2:
+            return _error("Ingresa tu nombre completo.", self.in_nombre)
+        if not _CORREO.match(correo):
+            return _error("Ingresa un correo electrónico válido.", self.in_correo)
+        if not _clave_valida(clave):
+            return _error("La contraseña debe tener al menos 8 caracteres, con letras y números.", self.in_clave)
+        if clave != clave2:
+            return _error("Las contraseñas no coinciden.", self.in_clave2)
+        if not self.chk.active:
+            return _error("Debes aceptar los términos y condiciones.")
+        _ejecutar(self.btn_crear, "Crear cuenta", "Creando cuenta...", lambda: servicio_auth.registrar(nombre, correo, clave), self._cuenta_creada)
+        
+    def _cuenta_creada(self, datos):
+        sesion.guardar(datos.get("token"), datos.get("usuario"))
+        estado.cargar_usuario(dict(datos.get("usuario") or {}, nombre=self.in_nombre.text.strip(), correo=self.in_correo.text.strip()))
+        activar_datos(estado, datos.get("token"))
+        mostrar_aviso("Cuenta creada correctamente.")
         self.manager.current = "portal_principal"
         
     def ir_a(self, nombre_pantalla):
@@ -364,7 +437,7 @@ class PantallaRecuperarContrasena(Screen):
         self.in_correo = EntradaTexto(hint_text="nombre@gmail.com")
         formulario.add_widget(self.in_correo)
         
-        btn_enviar = BotonPrimario(text="Enviar enlace de recuperación", size_hint_y=None, height=44)
+        btn_enviar = self.btn_enviar = BotonPrimario(text="Enviar enlace de recuperación", size_hint_y=None, height=44)
         btn_enviar.bind(on_release=lambda *a: self.enviar())
         formulario.add_widget(btn_enviar)
         
@@ -402,6 +475,13 @@ class PantallaRecuperarContrasena(Screen):
             Rectangle(pos=w.pos, size=w.size)
             
     def enviar(self):
+        correo = self.in_correo.text.strip()
+        if not _CORREO.match(correo):
+            return _error("Ingresa un correo electrónico válido.", self.in_correo)
+        _ejecutar(self.btn_enviar, "Enviar enlace de recuperación", "Enviando...", lambda: servicio_auth.recuperar(correo), self._enlace_enviado)
+        
+    def _enlace_enviado(self, _resultado):
+        mostrar_aviso("Te enviamos un enlace de recuperación a tu correo.", "info")
         self.ir_a("login")
         
     def ir_a(self, nombre_pantalla):

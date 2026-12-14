@@ -110,4 +110,18 @@ class GestorTema(EventDispatcher):
         if modo_anterior == nuevo_modo:
             self.property('modo').dispatch(self)
 
+    def enlazar_modo(self, metodo):
+        """Como bind(modo=...), pero sin retener el widget: si el widget se destruye, el enlace se descarta solo."""
+        from weakref import WeakMethod
+        ref = WeakMethod(metodo)
+
+        def _llamar(*args):
+            m = ref()
+            if m is None:
+                self.unbind(modo=_llamar)
+            else:
+                m(*args)
+        self.bind(modo=_llamar)
+
+
 tema = GestorTema()

@@ -1,14 +1,11 @@
 """
-CENTS - Ventanas de edición y de nueva categoría
-- ModalEditarGasto
-- ModalEditarIngreso
-- ModalEditarInversionFija
-- ModalEditarInversionVariable
-- ModalNuevaCategoria
+CENTS - Ventanas de formulario
+- Nuevos:    ModalNuevoGasto, ModalNuevoIngreso, ModalNuevoPresupuesto, ModalNuevaCategoria
+- Edición:   ModalEditarGasto, ModalEditarIngreso, ModalEditarInversionFija, ModalEditarInversionVariable, ModalEditarLimites
 
-Reutilizan el diseño de ModalNuevoGasto / ModalNuevoIngreso (tarjeta redondeada, encabezado,
-etiquetas en mayúscula, campos, píldoras de opciones y botones Cancelar / Guardar). Todas
-parten de ModalFormulario, que valida los datos y se los entrega ya limpios a quien guarda.
+Todas parten de ModalFormulario (tarjeta redondeada, encabezado, etiquetas en mayúscula, campos, píldoras de
+opciones y botones Cancelar / Guardar): validan los datos, muestran el error en rojo, aceptan Enter para guardar,
+tienen calendario en las fechas y convierten los importes a la moneda elegida (se guardan siempre en dólares).
 """
 import os
 import sys
@@ -16,6 +13,7 @@ _dir_raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _dir_raiz not in sys.path:
     sys.path.insert(0, _dir_raiz)
 
+from datetime import date
 from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.uix.modalview import ModalView
@@ -27,8 +25,14 @@ from kivy.uix.widget import Widget
 from kivy.graphics import Color, RoundedRectangle, Line
 from tema import tema
 from estado_app import estado, METODOS_GASTO, METODOS_INGRESO, CATEGORIAS_INGRESO
+from iconos import glifo, con_icono
+from i18n import a_base, a_moneda
 from utilidades import parsear_fecha, formatear_fecha, fecha_a_campo, a_numero
 from componentes.tarjetas import EntradaTexto, BotonPrimario, BotonPildora
+from componentes.avisos import mostrar_aviso
+from componentes.calendario import ModalCalendario
+from componentes.selector_foto import elegir_comprobante
+from componentes.vista_previa import ver_comprobante
 
 
 def _unicos(*listas):
@@ -41,32 +45,38 @@ def _unicos(*listas):
     return vistos
 
 
+def valor_moneda(usd):
+    """Importe guardado en dólares -> texto en la moneda elegida para mostrarlo en un campo."""
+    return f"{a_moneda(usd):.2f}"
+
+
+def hoy_texto():
+    h = date.today()
+    return f"{h.day:02d}/{h.month:02d}/{h.year}"
+
+
 class ModalFormulario(ModalView):
     """
     Formulario genérico. `campos` es una lista de diccionarios:
         clave      nombre con el que llega el dato a al_guardar
         etiqueta   texto en mayúsculas sobre el campo
-        tipo       "texto" | "numero" | "entero" | "fecha" | "opciones"
+        tipo       "texto" | "numero" | "entero" | "fecha" | "opciones" | "archivo"
         valor      valor inicial (texto) o la opción seleccionada
         opciones   lista de opciones (solo tipo "opciones")
         hint       texto de ayuda del campo
         nombre     nombre amigable para los mensajes de error
         minimo     valor mínimo permitido en números (por defecto 0.01)
+        moneda     True si es un importe: se escribe en la moneda elegida y se guarda en dólares
         opcional   True si puede quedar vacío (devuelve `vacio`)
         mitad      True para poner dos campos seguidos en la misma fila
-    Al guardar válido llama a al_guardar(dict) y se cierra.
+    Al guardar válido llama a al_guardar(dict), muestra `mensaje_ok` y se cierra.
     """
-    def __init__(self, titulo, subtitulo, campos, texto_guardar="Guardar cambios", al_guardar=None, alto=640, **kwargs):
+    def __init__(self, titulo, subtitulo, campos, texto_guardar="Guardar cambios", al_guardar=None, alto=640, mensaje_ok=None, **kwargs):
         alto = min(alto, max(420, Window.height - 40))
-        super().__init__(
-            size_hint=(None, None),
-            size=(520, alto),
-            auto_dismiss=True,
-            background_color=[0, 0, 0, 0.55],
-            **kwargs
-        )
+        super().__init__(size_hint=(None, None), size=(520, alto), auto_dismiss=True, background_color=[0, 0, 0, 0.55], **kwargs)
         self._campos = campos
         self._al_guardar_cb = al_guardar
+        self._mensaje_ok = mensaje_ok
         self._inputs = {}
         self._valores = {}
         self._pildoras = {}
@@ -76,9 +86,6 @@ class ModalFormulario(ModalView):
     # ------------------------------------------------------------------ interfaz
     def _construir_ui(self, titulo, subtitulo, texto_guardar):
         contenedor = BoxLayout(orientation="vertical", padding=[28, 24, 28, 24], spacing=14)
-        with contenedor.canvas.before:
-            Color(*tema.fondo_tarjeta)
-            RoundedRectangle(pos=contenedor.pos, size=contenedor.size, radius=[16])
         contenedor.bind(pos=lambda w, *a: self._redibujar_tarjeta(w), size=lambda w, *a: self._redibujar_tarjeta(w))
 
         encabezado = BoxLayout(orientation="vertical", size_hint_y=None, height=50, spacing=4)
@@ -104,8 +111,9 @@ class ModalFormulario(ModalView):
                 formulario.add_widget(fila)
                 i += 2
             else:
-                formulario.add_widget(self._crear_etiqueta(c["etiqueta"]))
-                formulario.add_widget(self._crear_opciones(c) if c.get("tipo") == "opciones" else self._crear_entrada(c))
+                if c.get("tipo") != "archivo":
+                    formulario.add_widget(self._crear_etiqueta(c["etiqueta"]))
+                formulario.add_widget(self._crear_control(c))
                 i += 1
 
         desplazable.add_widget(formulario)
@@ -117,13 +125,10 @@ class ModalFormulario(ModalView):
 
         fila_btn = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=44)
         btn_cancelar = Button(text="Cancelar", font_size="14sp", bold=True, background_color=[0, 0, 0, 0], color=tema.texto_secundario)
-        with btn_cancelar.canvas.before:
-            Color(*tema.borde)
-            Line(rounded_rectangle=(btn_cancelar.x, btn_cancelar.y, btn_cancelar.width, btn_cancelar.height, 8), width=1)
         btn_cancelar.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w))
         btn_cancelar.bind(on_release=lambda *a: self.dismiss())
+        self._redibujar_btn_contorno(btn_cancelar)
         fila_btn.add_widget(btn_cancelar)
-
         btn_guardar = BotonPrimario(text=texto_guardar)
         btn_guardar.bind(on_release=lambda *a: self._guardar())
         fila_btn.add_widget(btn_guardar)
@@ -138,13 +143,67 @@ class ModalFormulario(ModalView):
     def _columna(self, c):
         col = BoxLayout(orientation="vertical", spacing=4)
         col.add_widget(self._crear_etiqueta(c["etiqueta"]))
-        col.add_widget(self._crear_entrada(c))
+        col.add_widget(self._crear_control(c))
         return col
+
+    def _crear_control(self, c):
+        tipo = c.get("tipo", "texto")
+        if tipo == "opciones":
+            return self._crear_opciones(c)
+        if tipo == "archivo":
+            return self._crear_archivo(c)
+        if tipo == "fecha":
+            return self._crear_fecha(c)
+        return self._crear_entrada(c)
 
     def _crear_entrada(self, c):
         w = EntradaTexto(text=str(c.get("valor", "")), hint_text=c.get("hint", ""))
+        w.bind(on_text_validate=lambda *a: self._guardar())
         self._inputs[c["clave"]] = w
         return w
+
+    def _crear_fecha(self, c):
+        caja = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=42)
+        w = self._crear_entrada(dict(c, hint=c.get("hint", "dd/mm/aaaa")))
+        btn = Button(text=glifo("calendar-month-outline"), font_name="Icons", font_size="20sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=42)
+        btn.bind(pos=lambda b, *a: self._redibujar_btn_contorno(b), size=lambda b, *a: self._redibujar_btn_contorno(b))
+        btn.bind(on_release=lambda *a: self._abrir_calendario(w))
+        self._redibujar_btn_contorno(btn)
+        caja.add_widget(w)
+        caja.add_widget(btn)
+        return caja
+
+    def _abrir_calendario(self, campo):
+        ModalCalendario(parsear_fecha(campo.text) or date.today(), al_elegir=lambda f: setattr(campo, "text", f"{f.day:02d}/{f.month:02d}/{f.year}")).open()
+
+    def _crear_archivo(self, c):
+        clave = c["clave"]
+        self._valores[clave] = c.get("valor", "")
+        caja = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=40)
+        b = Button(markup=True, font_size="12sp", bold=True, color=tema.primario, background_color=[0, 0, 0, 0])
+        ojo = Button(text=glifo("eye-outline"), font_name="Icons", font_size="20sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=40)
+        for w in (b, ojo):
+            w.bind(pos=lambda x, *a: self._redibujar_btn_contorno(x), size=lambda x, *a: self._redibujar_btn_contorno(x))
+        ojo.bind(on_release=lambda *a: ver_comprobante(self._valores[clave]))
+
+        def refrescar():
+            ruta = self._valores[clave]
+            b.text = con_icono(os.path.basename(ruta).replace("[", "(").replace("]", ")") if ruta else c["etiqueta"], "paperclip")
+            ojo.opacity = 1 if ruta else 0  # el ojito solo aparece cuando ya hay un comprobante
+            ojo.disabled = not ruta
+            self._redibujar_btn_contorno(b)
+            self._redibujar_btn_contorno(ojo)
+
+        def elegir(*a):
+            ruta = elegir_comprobante()
+            if ruta:
+                self._valores[clave] = ruta
+                refrescar()
+        b.bind(on_release=elegir)
+        caja.add_widget(b)
+        caja.add_widget(ojo)
+        refrescar()
+        return caja
 
     def _crear_opciones(self, c):
         clave = c["clave"]
@@ -210,7 +269,7 @@ class ModalFormulario(ModalView):
             clave = c["clave"]
             tipo = c.get("tipo", "texto")
             nombre = c.get("nombre", c["etiqueta"].capitalize())
-            if tipo == "opciones":
+            if tipo in ("opciones", "archivo"):
                 datos[clave] = self._valores.get(clave)
                 continue
             w = self._inputs[clave]
@@ -233,6 +292,8 @@ class ModalFormulario(ModalView):
                     if valor != int(valor):
                         return self._error(f"«{nombre}» debe ser un número entero.", w)
                     valor = int(valor)
+                elif c.get("moneda"):
+                    valor = a_base(valor)  # se guarda siempre en dólares
                 datos[clave] = valor
             elif tipo == "fecha":
                 d = parsear_fecha(txt)
@@ -246,25 +307,126 @@ class ModalFormulario(ModalView):
             return self._error(extra, next(iter(self._inputs.values()), None))
         if self._al_guardar_cb:
             self._al_guardar_cb(datos)
+        if self._mensaje_ok:
+            mostrar_aviso(self._mensaje_ok)
         self.dismiss()
+
+
+def _campo_monto(valor_usd=None, etiqueta="MONTO ($)", nombre="Monto", **extra):
+    return dict({"clave": "monto", "etiqueta": etiqueta, "tipo": "numero", "moneda": True, "hint": "0.00", "nombre": nombre,
+                 "valor": valor_moneda(valor_usd) if valor_usd is not None else ""}, **extra)
+
+
+def _campo_fecha(texto=None, **extra):
+    return dict({"clave": "fecha", "etiqueta": "FECHA", "tipo": "fecha", "valor": fecha_a_campo(texto) if texto else hoy_texto(), "hint": "dd/mm/aaaa", "nombre": "Fecha"}, **extra)
+
+
+# ======================================================================= nuevos
+class ModalNuevoGasto(ModalFormulario):
+    def __init__(self, al_guardar=None, **kwargs):
+        cats = _unicos(estado.categorias)
+        campos = [
+            _campo_monto(),
+            {"clave": "descripcion", "etiqueta": "DESCRIPCIÓN / CONCEPTO", "tipo": "texto", "hint": "Ej. Compra de supermercado", "nombre": "Descripción"},
+            {"clave": "categoria", "etiqueta": "CATEGORÍA", "tipo": "opciones", "valor": "Alimentación" if "Alimentación" in cats else (cats[0] if cats else None), "opciones": cats},
+            {"clave": "metodo", "etiqueta": "MÉTODO DE PAGO", "tipo": "opciones", "valor": "Tarjeta", "opciones": _unicos(METODOS_GASTO)},
+            _campo_fecha(),
+            {"clave": "notas", "etiqueta": "NOTAS (OPCIONAL)", "tipo": "texto", "opcional": True, "hint": "Añade algún detalle sobre este gasto..."},
+            {"clave": "comprobante", "etiqueta": "Adjuntar comprobante (opcional)  ·  PNG, JPG o PDF", "tipo": "archivo"},
+        ]
+        super().__init__("Nuevo gasto", "Completa los datos para registrar tu movimiento.", campos, texto_guardar="Guardar gasto",
+                         al_guardar=self._aplicar, alto=700, mensaje_ok="Gasto guardado", **kwargs)
+        self._despues = al_guardar
+
+    def _aplicar(self, d):
+        estado.agregar_gasto(d["descripcion"], d["monto"], d["categoria"], d["metodo"], d["fecha"], comprobante=d.get("comprobante") or "", notas=d.get("notas") or "")
+        if self._despues:
+            self._despues()
+
+
+class ModalNuevoIngreso(ModalFormulario):
+    def __init__(self, al_guardar=None, **kwargs):
+        campos = [
+            _campo_monto(),
+            {"clave": "descripcion", "etiqueta": "DESCRIPCIÓN", "tipo": "texto", "hint": "Ej. Pago mensual, Trabajo extra...", "nombre": "Descripción"},
+            {"clave": "categoria", "etiqueta": "CATEGORÍA", "tipo": "opciones", "valor": "Salario", "opciones": _unicos(CATEGORIAS_INGRESO)},
+            {"clave": "metodo", "etiqueta": "MÉTODO DE COBRO", "tipo": "opciones", "valor": "Transferencia", "opciones": _unicos(METODOS_INGRESO)},
+            _campo_fecha(),
+            {"clave": "notas", "etiqueta": "NOTAS (OPCIONAL)", "tipo": "texto", "opcional": True, "hint": "Añade algún detalle sobre este ingreso..."},
+            {"clave": "comprobante", "etiqueta": "Adjuntar comprobante (opcional)  ·  PNG, JPG o PDF", "tipo": "archivo"},
+        ]
+        super().__init__("Nuevo ingreso", "Completa los datos para registrar tu nuevo ingreso.", campos, texto_guardar="Guardar ingreso",
+                         al_guardar=self._aplicar, alto=680, mensaje_ok="Ingreso guardado", **kwargs)
+        self._despues = al_guardar
+
+    def _aplicar(self, d):
+        estado.agregar_ingreso(d["descripcion"], d["monto"], d["categoria"], d["metodo"], d["fecha"], comprobante=d.get("comprobante") or "", notas=d.get("notas") or "")
+        if self._despues:
+            self._despues()
+
+
+class ModalNuevoPresupuesto(ModalFormulario):
+    def __init__(self, al_guardar=None, **kwargs):
+        cats = _unicos(estado.categorias)
+        campos = [
+            {"clave": "nombre", "etiqueta": "NOMBRE DEL PRESUPUESTO", "tipo": "texto", "hint": "Ej. Presupuesto de alimentación", "nombre": "Nombre"},
+            {"clave": "categoria", "etiqueta": "CATEGORÍA", "tipo": "opciones", "valor": cats[0] if cats else None, "opciones": cats},
+            _campo_monto(None, "MONTO LÍMITE ($)", "Monto límite", clave="limite"),
+            {"clave": "descripcion", "etiqueta": "DESCRIPCIÓN (OPCIONAL)", "tipo": "texto", "opcional": True, "hint": "Añade algún detalle..."},
+        ]
+        super().__init__("Nuevo presupuesto", "Crea un límite de gasto para organizar mejor tu dinero.", campos, texto_guardar="Crear presupuesto",
+                         al_guardar=self._aplicar, alto=520, mensaje_ok="Presupuesto creado", **kwargs)
+        self._despues = al_guardar
+
+    def validar(self, datos):
+        if estado.existe_presupuesto(datos["categoria"]):
+            return "Ese presupuesto ya existe para esa categoría."
+        return None
+
+    def _aplicar(self, d):
+        estado.agregar_presupuesto(d["nombre"], d["limite"], d["categoria"])
+        if self._despues:
+            self._despues()
+
+
+class ModalNuevaCategoria(ModalFormulario):
+    def __init__(self, al_guardar=None, **kwargs):
+        campos = [
+            {"clave": "nombre", "etiqueta": "NOMBRE DE LA CATEGORÍA", "tipo": "texto", "hint": "Ej. Mascotas", "nombre": "Nombre"},
+            _campo_monto(None, "LÍMITE MENSUAL ($)  ·  OPCIONAL", "Límite mensual", clave="limite", opcional=True, vacio=0.0, hint="Ej. 120.00 (crea también su presupuesto)"),
+        ]
+        super().__init__("Nueva categoría", "Organiza tus gastos con una categoría propia.", campos, texto_guardar="Guardar categoría",
+                         al_guardar=self._aplicar, alto=380, mensaje_ok="Categoría creada", **kwargs)
+        self._despues = al_guardar
+
+    def validar(self, datos):
+        if estado.existe_categoria(datos["nombre"]):
+            return "Ya existe una categoría con ese nombre."
+        return None
+
+    def _aplicar(self, datos):
+        estado.agregar_categoria(datos["nombre"], datos.get("limite") or 0.0)
+        if self._despues:
+            self._despues()
 
 
 # ====================================================================== edición
 class ModalEditarGasto(ModalFormulario):
     def __init__(self, registro, al_guardar=None, **kwargs):
         campos = [
-            {"clave": "monto", "etiqueta": "MONTO ($)", "tipo": "numero", "valor": f"{registro['monto']:.2f}", "hint": "0.00", "nombre": "Monto"},
+            _campo_monto(registro["monto"]),
             {"clave": "descripcion", "etiqueta": "DESCRIPCIÓN / CONCEPTO", "tipo": "texto", "valor": registro["descripcion"], "nombre": "Descripción"},
             {"clave": "categoria", "etiqueta": "CATEGORÍA", "tipo": "opciones", "valor": registro["categoria"], "opciones": _unicos(estado.categorias)},
             {"clave": "metodo", "etiqueta": "MÉTODO DE PAGO", "tipo": "opciones", "valor": registro["metodo"], "opciones": _unicos(METODOS_GASTO)},
-            {"clave": "fecha", "etiqueta": "FECHA", "tipo": "fecha", "valor": fecha_a_campo(registro["fecha"]), "hint": "dd/mm/aaaa", "nombre": "Fecha"},
+            _campo_fecha(registro["fecha"]),
+            {"clave": "comprobante", "etiqueta": "Adjuntar comprobante (opcional)  ·  PNG, JPG o PDF", "tipo": "archivo", "valor": registro.get("comprobante", "")},
         ]
-        super().__init__("Editar gasto", "Modifica los datos y guarda los cambios.", campos, al_guardar=self._aplicar, alto=640, **kwargs)
+        super().__init__("Editar gasto", "Modifica los datos y guarda los cambios.", campos, al_guardar=self._aplicar, alto=660, mensaje_ok="Cambios guardados", **kwargs)
         self._registro = registro
         self._despues = al_guardar
 
     def _aplicar(self, datos):
-        estado.editar_gasto(self._registro["id"], **datos)
+        estado.editar_gasto(self._registro["id"], comprobante=datos.pop("comprobante") or "", **datos)
         if self._despues:
             self._despues()
 
@@ -272,18 +434,19 @@ class ModalEditarGasto(ModalFormulario):
 class ModalEditarIngreso(ModalFormulario):
     def __init__(self, registro, al_guardar=None, **kwargs):
         campos = [
-            {"clave": "monto", "etiqueta": "MONTO ($)", "tipo": "numero", "valor": f"{registro['monto']:.2f}", "hint": "0.00", "nombre": "Monto"},
+            _campo_monto(registro["monto"]),
             {"clave": "descripcion", "etiqueta": "DESCRIPCIÓN", "tipo": "texto", "valor": registro["descripcion"], "nombre": "Descripción"},
             {"clave": "categoria", "etiqueta": "CATEGORÍA", "tipo": "opciones", "valor": registro["categoria"], "opciones": _unicos(CATEGORIAS_INGRESO)},
             {"clave": "metodo", "etiqueta": "MÉTODO DE COBRO", "tipo": "opciones", "valor": registro["metodo"], "opciones": _unicos(METODOS_INGRESO)},
-            {"clave": "fecha", "etiqueta": "FECHA", "tipo": "fecha", "valor": fecha_a_campo(registro["fecha"]), "hint": "dd/mm/aaaa", "nombre": "Fecha"},
+            _campo_fecha(registro["fecha"]),
+            {"clave": "comprobante", "etiqueta": "Adjuntar comprobante (opcional)  ·  PNG, JPG o PDF", "tipo": "archivo", "valor": registro.get("comprobante", "")},
         ]
-        super().__init__("Editar ingreso", "Modifica los datos y guarda los cambios.", campos, al_guardar=self._aplicar, alto=620, **kwargs)
+        super().__init__("Editar ingreso", "Modifica los datos y guarda los cambios.", campos, al_guardar=self._aplicar, alto=640, mensaje_ok="Cambios guardados", **kwargs)
         self._registro = registro
         self._despues = al_guardar
 
     def _aplicar(self, datos):
-        estado.editar_ingreso(self._registro["id"], **datos)
+        estado.editar_ingreso(self._registro["id"], comprobante=datos.pop("comprobante") or "", **datos)
         if self._despues:
             self._despues()
 
@@ -295,10 +458,10 @@ class ModalEditarInversionFija(ModalFormulario):
             {"clave": "entidad", "etiqueta": "ENTIDAD", "tipo": "texto", "valor": registro["entidad"], "nombre": "Entidad"},
             {"clave": "tasa", "etiqueta": "TASA (%)", "tipo": "texto", "valor": registro["tasa"], "hint": "Ej. 7%", "nombre": "Tasa", "mitad": True},
             {"clave": "dias", "etiqueta": "PLAZO (DÍAS)", "tipo": "entero", "valor": str(registro["dias"]), "hint": "365", "nombre": "Plazo", "minimo": 1, "mitad": True},
-            {"clave": "monto", "etiqueta": "MONTO ($)", "tipo": "numero", "valor": f"{registro['monto']:.2f}", "hint": "0.00", "nombre": "Monto", "mitad": True},
-            {"clave": "fecha", "etiqueta": "FECHA", "tipo": "fecha", "valor": fecha_a_campo(registro["fecha"]), "hint": "dd/mm/aaaa", "nombre": "Fecha", "mitad": True},
+            _campo_monto(registro["monto"], mitad=True),
+            _campo_fecha(registro["fecha"], mitad=True),
         ]
-        super().__init__("Editar inversión", "Modifica los datos de tu renta fija y guarda los cambios.", campos, al_guardar=self._aplicar, alto=560, **kwargs)
+        super().__init__("Editar inversión", "Modifica los datos de tu renta fija y guarda los cambios.", campos, al_guardar=self._aplicar, alto=560, mensaje_ok="Cambios guardados", **kwargs)
         self._registro = registro
         self._despues = al_guardar
 
@@ -316,14 +479,14 @@ class ModalEditarInversionVariable(ModalFormulario):
         campos = [
             {"clave": "accion", "etiqueta": "ACCIÓN / ACTIVO", "tipo": "texto", "valor": registro["accion"], "nombre": "Acción"},
             {"clave": "broker", "etiqueta": "BROKER", "tipo": "texto", "valor": registro["broker"], "nombre": "Broker"},
-            {"clave": "costo", "etiqueta": "COSTO UNITARIO ($)", "tipo": "numero", "valor": f"{registro['costo']:.2f}", "hint": "0.00", "nombre": "Costo unitario", "mitad": True},
+            {"clave": "costo", "etiqueta": "COSTO UNITARIO ($)", "tipo": "numero", "moneda": True, "valor": valor_moneda(registro["costo"]), "hint": "0.00", "nombre": "Costo unitario", "mitad": True},
             {"clave": "cantidad", "etiqueta": "CANTIDAD", "tipo": "entero", "valor": str(registro["cantidad"]), "hint": "1", "nombre": "Cantidad", "minimo": 1, "mitad": True},
-            {"clave": "monto", "etiqueta": "MONTO ($)", "tipo": "numero", "valor": f"{registro['monto']:.2f}", "hint": "0.00", "nombre": "Monto", "mitad": True},
-            {"clave": "comision", "etiqueta": "COMISIÓN ($)", "tipo": "numero", "valor": f"{registro['comision']:.2f}", "hint": "0.00", "nombre": "Comisión", "minimo": 0, "mitad": True},
-            {"clave": "costo_total", "etiqueta": "COSTO TOTAL ($)", "tipo": "numero", "valor": f"{registro['costo_total']:.2f}", "hint": "0.00", "nombre": "Costo total", "minimo": 0, "mitad": True},
-            {"clave": "fecha", "etiqueta": "FECHA", "tipo": "fecha", "valor": fecha_a_campo(registro["fecha"]), "hint": "dd/mm/aaaa", "nombre": "Fecha", "mitad": True},
+            _campo_monto(registro["monto"], mitad=True),
+            {"clave": "comision", "etiqueta": "COMISIÓN ($)", "tipo": "numero", "moneda": True, "valor": valor_moneda(registro["comision"]), "hint": "0.00", "nombre": "Comisión", "minimo": 0, "mitad": True},
+            {"clave": "costo_total", "etiqueta": "COSTO TOTAL ($)", "tipo": "numero", "moneda": True, "valor": valor_moneda(registro["costo_total"]), "hint": "0.00", "nombre": "Costo total", "minimo": 0, "mitad": True},
+            _campo_fecha(registro["fecha"], mitad=True),
         ]
-        super().__init__("Editar inversión", "Modifica los datos de tu renta variable y guarda los cambios.", campos, al_guardar=self._aplicar, alto=640, **kwargs)
+        super().__init__("Editar inversión", "Modifica los datos de tu renta variable y guarda los cambios.", campos, al_guardar=self._aplicar, alto=640, mensaje_ok="Cambios guardados", **kwargs)
         self._registro = registro
         self._despues = al_guardar
 
@@ -333,22 +496,19 @@ class ModalEditarInversionVariable(ModalFormulario):
             self._despues()
 
 
-# ================================================================ nueva categoría
-class ModalNuevaCategoria(ModalFormulario):
+class ModalEditarLimites(ModalFormulario):
     def __init__(self, al_guardar=None, **kwargs):
         campos = [
-            {"clave": "nombre", "etiqueta": "NOMBRE DE LA CATEGORÍA", "tipo": "texto", "hint": "Ej. Mascotas", "nombre": "Nombre"},
-            {"clave": "limite", "etiqueta": "LÍMITE MENSUAL ($)  ·  OPCIONAL", "tipo": "numero", "opcional": True, "vacio": 0.0, "hint": "Ej. 120.00 (crea también su presupuesto)", "nombre": "Límite mensual"},
+            {"clave": p["categoria"], "etiqueta": p["categoria"].upper(), "tipo": "numero", "moneda": True, "valor": valor_moneda(p["limite"]),
+             "hint": "0.00", "nombre": f"Límite de {p['categoria']}", "mitad": True}
+            for p in estado.presupuestos
         ]
-        super().__init__("Nueva categoría", "Organiza tus gastos con una categoría propia.", campos, texto_guardar="Guardar categoría", al_guardar=self._aplicar, alto=380, **kwargs)
+        filas = (len(campos) + 1) // 2
+        super().__init__("Editar límites", "Ajusta el límite mensual de cada categoría.", campos, texto_guardar="Guardar límites",
+                         al_guardar=self._aplicar, alto=210 + 78 * filas, mensaje_ok="Límites actualizados", **kwargs)
         self._despues = al_guardar
 
-    def validar(self, datos):
-        if estado.existe_categoria(datos["nombre"]):
-            return "Ya existe una categoría con ese nombre."
-        return None
-
     def _aplicar(self, datos):
-        estado.agregar_categoria(datos["nombre"], datos.get("limite") or 0.0)
+        estado.editar_limites(datos)
         if self._despues:
             self._despues()

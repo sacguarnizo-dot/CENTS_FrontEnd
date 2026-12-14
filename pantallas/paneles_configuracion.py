@@ -14,7 +14,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from tema import tema
 from estado_app import estado
-from componentes.tarjetas import TarjetaBase, BotonPildora, InsigniaIcono
+from componentes.tarjetas import TarjetaBase, InsigniaIcono
 from componentes.interruptor import Interruptor
 
 _ROLES = {
@@ -147,25 +147,6 @@ class PanelNotificaciones(_PanelBase):
             sw.disabled = not general
             sw.establecer(estado.notificaciones.get(clave, False) and general)
             self._filas_por_clave[clave].opacity = 1 if general else 0.55
-
-
-# ---------------------------------------------------------------------- Seguridad
-class PanelSeguridad(_PanelBase):
-    def __init__(self, al_cambiar_clave=None, al_cerrar_sesion=None, **kwargs):
-        super().__init__(**kwargs)
-        tarjeta = self._tarjeta("Contraseña y acceso", "Protege tu cuenta y controla cómo se inicia sesión.")
-        btn_clave = BotonPildora(texto="Cambiar", size_hint=(None, None), size=(110, 34))
-        btn_clave.bind(on_release=lambda *a: al_cambiar_clave() if al_cambiar_clave else None)
-        self._fila(tarjeta, "Cambiar contraseña", "Actualiza tu contraseña periódicamente para proteger tu cuenta.", btn_clave, "lock-outline")
-        sw_dos = Interruptor(activo=estado.seguridad.get("dos_pasos", False), al_cambiar=lambda v: estado.seguridad.__setitem__("dos_pasos", v))
-        self._fila(tarjeta, "Verificación en dos pasos", "Solicita un código adicional cada vez que inicies sesión.", sw_dos, "shield-check-outline")
-        sw_alerta = Interruptor(activo=estado.seguridad.get("alertas_acceso", True), al_cambiar=lambda v: estado.seguridad.__setitem__("alertas_acceso", v))
-        self._fila(tarjeta, "Alertas de inicio de sesión", "Te avisamos cuando se acceda a tu cuenta desde un dispositivo nuevo.", sw_alerta, "bell-ring-outline", ultimo=True)
-
-        tarjeta2 = self._tarjeta("Sesión", "Administra tu sesión en este dispositivo.")
-        btn_salir = BotonPildora(texto="Cerrar sesión", size_hint=(None, None), size=(120, 34))
-        btn_salir.bind(on_release=lambda *a: al_cerrar_sesion() if al_cerrar_sesion else None)
-        self._fila(tarjeta2, "Cerrar sesión", "Sal de tu cuenta en este dispositivo.", btn_salir, "logout", ultimo=True)
 
 
 # --------------------------------------------------------------------- Privacidad

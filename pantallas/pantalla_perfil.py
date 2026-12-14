@@ -15,6 +15,10 @@ from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.properties import ObjectProperty
 from kivymd.icon_definitions import md_icons
 from tema import tema
+from componentes.selector_foto import elegir_foto
+import re
+from i18n import nombre_moneda
+from componentes.avisos import mostrar_aviso
 from estado_app import estado
 from componentes.tarjetas import TarjetaBase, BotonPrimario, EntradaTexto, AvatarCircular
 
@@ -46,7 +50,7 @@ class VistaMiPerfil(ScrollView):
         # 1. Tarjeta Avatar con AvatarCircular
         self.tarjeta_av = TarjetaBase(orientation="horizontal", padding=[20, 16, 20, 16], spacing=16, size_hint_y=None, height=84)
         
-        self.avatar = AvatarCircular(
+        self.avatar = AvatarCircular(usuario=True, 
             texto=estado.usuario_actual.get('iniciales', 'SG')[:2],
             diametro=52,
             pos_hint={"center_y": 0.5}
@@ -75,6 +79,7 @@ class VistaMiPerfil(ScrollView):
             pos_hint={"center_y": 0.5}
         )
         self.btn_cambiar_foto.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w), state=lambda w, *a: self._redibujar_btn_contorno(w))
+        self.btn_cambiar_foto.bind(on_release=lambda *a: elegir_foto())
         self.tarjeta_av.add_widget(self.btn_cambiar_foto)
         contenedor.add_widget(self.tarjeta_av)
         
@@ -101,7 +106,7 @@ class VistaMiPerfil(ScrollView):
         grid_d = GridLayout(cols=2, spacing=16, size_hint_y=None, height=90)
         self.val_d_id = self._crear_campo_dato("ID DE USUARIO", estado.usuario_actual["id"], grid_d)
         self.val_d_fec = self._crear_campo_dato("FECHA DE REGISTRO", estado.usuario_actual["fecha_registro"], grid_d)
-        self.val_d_mon = self._crear_campo_dato("MONEDA PRINCIPAL", f"{estado.usuario_actual['moneda']} Dólar estadounidense", grid_d)
+        self.val_d_mon = self._crear_campo_dato("MONEDA PRINCIPAL", f"{estado.usuario_actual['moneda']} {nombre_moneda()}", grid_d)
         self.val_d_not = self._crear_campo_dato("NOTA", "Tu información se utiliza para personalizar tu experiencia.", grid_d)
         self.tarjeta_d.add_widget(grid_d)
         contenedor.add_widget(self.tarjeta_d)
@@ -236,7 +241,7 @@ class VistaMiPerfil(ScrollView):
         self.val_p_tip.text = u['tipo_cuenta']
         self.val_d_id.text = u['id']
         self.val_d_fec.text = u['fecha_registro']
-        self.val_d_mon.text = f"{u['moneda']} Dólar estadounidense"
+        self.val_d_mon.text = f"{u['moneda']} {nombre_moneda()}"
         self.avatar.establecer_texto(u.get('iniciales', 'SG')[:2])
         
     def actualizar_tema(self, *args):
@@ -290,7 +295,7 @@ class VistaEditarPerfil(ScrollView):
         tarjeta.add_widget(self.lbl_foto_tit)
         
         fila_foto = BoxLayout(orientation="horizontal", spacing=14, size_hint_y=None, height=54)
-        self.avatar_ed = AvatarCircular(texto="SG", diametro=48, color_fondo=[0.25, 0.45, 0.90, 1], pos_hint={"center_y": 0.5})
+        self.avatar_ed = AvatarCircular(usuario=True, texto="SG", diametro=48, color_fondo=[0.25, 0.45, 0.90, 1], pos_hint={"center_y": 0.5})
         fila_foto.add_widget(self.avatar_ed)
         
         self.btn_foto = Button(
@@ -306,6 +311,7 @@ class VistaEditarPerfil(ScrollView):
             pos_hint={"center_y": 0.5}
         )
         self.btn_foto.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w), state=lambda w, *a: self._redibujar_btn_contorno(w))
+        self.btn_foto.bind(on_release=lambda *a: elegir_foto())
         fila_foto.add_widget(self.btn_foto)
         tarjeta.add_widget(fila_foto)
         
@@ -392,12 +398,29 @@ class VistaEditarPerfil(ScrollView):
         nom_comp = f"{p_nom} {p_ape}".strip()
         cor = self.in_correo.text.strip()
         tel = self.in_telefono.text.strip()
+        if not p_nom:
+            mostrar_aviso("Escribe tu nombre.", "error")
+            self.in_nombre.focus = True
+            return
+        if not p_ape:
+            mostrar_aviso("Escribe tu apellido.", "error")
+            self.in_apellido.focus = True
+            return
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", cor):
+            mostrar_aviso("Ingresa un correo electrónico válido.", "error")
+            self.in_correo.focus = True
+            return
+        if tel and not re.match(r"^\+?[\d\s\-()]{7,20}$", tel):
+            mostrar_aviso("El teléfono no es válido.", "error")
+            self.in_telefono.focus = True
+            return
         
         estado.actualizar_perfil(nom_comp, cor, tel)
         estado.usuario_actual["primer_nombre"] = p_nom
         estado.usuario_actual["apellido"] = p_ape
         ini = (p_nom[0] if p_nom else "") + (p_ape[0] if p_ape else "")
         estado.usuario_actual["iniciales"] = ini.upper() if ini else "U"
+        mostrar_aviso("Perfil actualizado")
         
         if self.al_guardar:
             self.al_guardar()
@@ -542,6 +565,26 @@ class VistaCambiarContrasena(ScrollView):
             self.al_cancelar()
             
     def actualizar(self):
+        actual, nueva, conf = self.in_actual.text, self.in_nueva.text, self.in_conf.text
+        if not actual:
+            mostrar_aviso("Ingresa tu contraseña actual.", "error")
+            self.in_actual.focus = True
+            return
+        if len(nueva) < 8 or not re.search(r"[A-Za-z]", nueva) or not re.search(r"\d", nueva):
+            mostrar_aviso("La contraseña debe tener al menos 8 caracteres, con letras y números.", "error")
+            self.in_nueva.focus = True
+            return
+        if nueva == actual:
+            mostrar_aviso("La nueva contraseña debe ser distinta de la actual.", "error")
+            self.in_nueva.focus = True
+            return
+        if nueva != conf:
+            mostrar_aviso("Las contraseñas no coinciden.", "error")
+            self.in_conf.focus = True
+            return
+        for campo in (self.in_actual, self.in_nueva, self.in_conf):
+            campo.text = ""
+        mostrar_aviso("Contraseña actualizada")
         if self.al_actualizar:
             self.al_actualizar()
             

@@ -13,6 +13,7 @@ from kivy.properties import StringProperty, ObjectProperty
 from kivymd.icon_definitions import md_icons
 from tema import tema
 from iconos import con_icono
+from utilidades import nombre_mes, mes_actual
 from efectos import aplicar_efecto_boton
 from estado_app import estado
 from componentes.tarjetas import AvatarCircular
@@ -23,7 +24,7 @@ class BotonCapsulaPerfil(ButtonBehavior, BoxLayout):
         super().__init__(
             orientation="horizontal",
             size_hint=(None, None),
-            size=(148, 42),
+            size=(184, 42),
             padding=[6, 4, 10, 4],
             spacing=8,
             pos_hint={"center_y": 0.5},
@@ -32,7 +33,7 @@ class BotonCapsulaPerfil(ButtonBehavior, BoxLayout):
         self.al_click = al_click
         
         # Avatar circular dinámico
-        self.avatar = AvatarCircular(texto="U", diametro=32)
+        self.avatar = AvatarCircular(usuario=True, texto="U", diametro=32)
         self.add_widget(self.avatar)
         
         # Nombre y rol
@@ -42,12 +43,14 @@ class BotonCapsulaPerfil(ButtonBehavior, BoxLayout):
             markup=True,
             font_size="12sp",
             color=tema.texto_principal,
-            halign="left"
+            halign="left",
+            shorten=True,
+            shorten_from="right"
         )
         self.lbl_nom_usuario.bind(size=self.lbl_nom_usuario.setter('text_size'))
         
         self.lbl_rol_usuario = Label(
-            text="Usuario",
+            text="Perfil/Editar Perfil",
             font_size="10sp",
             color=tema.texto_atenuado,
             halign="left"
@@ -59,7 +62,7 @@ class BotonCapsulaPerfil(ButtonBehavior, BoxLayout):
         self.add_widget(caja_nom)
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         estado.bind(usuario_actual=self._actualizar_datos_usuario)
         aplicar_efecto_boton(self, radio=21)
         self._actualizar_fondo()
@@ -99,7 +102,7 @@ class BarraSuperior(BoxLayout):
             **kwargs
         )
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
-        tema.bind(modo=self._actualizar_fondo)
+        tema.enlazar_modo(self._actualizar_fondo)
         self._construir_ui()
         
     def _actualizar_fondo(self, *args):
@@ -112,7 +115,7 @@ class BarraSuperior(BoxLayout):
             
     def _construir_ui(self):
         # 1. Títulos Izquierda
-        caja_titulo = BoxLayout(orientation="vertical", spacing=2, size_hint_x=0.48)
+        caja_titulo = BoxLayout(orientation="vertical", spacing=2, size_hint_x=1)
         
         self.lbl_titulo = Label(
             text=f"[b]{self.texto_titulo}[/b]",
@@ -130,13 +133,14 @@ class BarraSuperior(BoxLayout):
             font_size="12sp",
             color=tema.texto_secundario,
             halign="left",
-            valign="middle"
+            valign="middle",
+            shorten=True,
+            shorten_from="right"
         )
         self.lbl_subtitulo.bind(size=self.lbl_subtitulo.setter('text_size'))
         caja_titulo.add_widget(self.lbl_subtitulo)
         
         self.add_widget(caja_titulo)
-        self.add_widget(Widget())
         
         # 2. Controles Derecha
         caja_derecha = BoxLayout(orientation="horizontal", spacing=12, size_hint=(None, 1))
@@ -146,7 +150,7 @@ class BarraSuperior(BoxLayout):
         self.pildora_fecha = BoxLayout(
             orientation="horizontal",
             size_hint=(None, None),
-            size=(155, 38),
+            size=(176, 38),
             padding=[10, 4, 12, 4],
             spacing=6,
             pos_hint={"center_y": 0.5}
@@ -159,13 +163,17 @@ class BarraSuperior(BoxLayout):
             font_size="16sp",
             color=tema.primario,
             size_hint=(None, 1),
-            width=20
+            width=20,
+            halign="center",
+            valign="middle"
         )
+        self.ico_cal.bind(size=self.ico_cal.setter('text_size'))
         self.lbl_f = Label(
-            text="Noviembre 2026",
+            text=nombre_mes(mes_actual()),
             font_size="12sp",
             color=tema.texto_secundario,
-            halign="left"
+            halign="left",
+            valign="middle"
         )
         self.lbl_f.bind(size=self.lbl_f.setter('text_size'))
         self.pildora_fecha.add_widget(self.ico_cal)

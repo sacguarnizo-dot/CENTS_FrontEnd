@@ -11,7 +11,8 @@ from kivy.properties import ObjectProperty
 from kivy.graphics import Color, RoundedRectangle, Line
 from tema import tema
 from estado_app import estado
-from iconos import con_icono
+from iconos import con_icono, texto_variacion
+from utilidades import MESES_ABREV
 from componentes.tarjetas import TarjetaBase, TarjetaMetrica
 from componentes.graficos import ContenedorGraficoDonut, WidgetGraficoBarras
 
@@ -21,6 +22,7 @@ class VistaInicio(ScrollView):
     def __init__(self, **kwargs):
         super().__init__(do_scroll_x=False, **kwargs)
         self._construir_ui()
+        self._actualizar_graficos()
         estado.bind(total_gastado=self.actualizar_datos, presupuesto_total=self.actualizar_datos, gastos=self.actualizar_datos)
         
     def _construir_ui(self):
@@ -178,22 +180,18 @@ class VistaInicio(ScrollView):
             
             lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.4, halign="left")
             lbl_desc.bind(size=lbl_desc.setter('text_size'))
-            tema.bind(texto_principal=lambda *a, l=lbl_desc: setattr(l, 'color', tema.texto_principal))
             fila.add_widget(lbl_desc)
             
             lbl_cat = Label(text=item['categoria'], font_size="13sp", color=tema.texto_secundario, size_hint_x=0.25, halign="left")
             lbl_cat.bind(size=lbl_cat.setter('text_size'))
-            tema.bind(texto_secundario=lambda *a, l=lbl_cat: setattr(l, 'color', tema.texto_secundario))
             fila.add_widget(lbl_cat)
             
             lbl_fecha = Label(text=item['fecha'], font_size="12sp", color=tema.texto_atenuado, size_hint_x=0.2, halign="left")
             lbl_fecha.bind(size=lbl_fecha.setter('text_size'))
-            tema.bind(texto_atenuado=lambda *a, l=lbl_fecha: setattr(l, 'color', tema.texto_atenuado))
             fila.add_widget(lbl_fecha)
             
             lbl_monto = Label(text=f"[b]$ {item['monto']:,.2f}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.15, halign="right")
             lbl_monto.bind(size=lbl_monto.setter('text_size'))
-            tema.bind(texto_principal=lambda *a, l=lbl_monto: setattr(l, 'color', tema.texto_principal))
             fila.add_widget(lbl_monto)
             
             self.caja_filas.add_widget(fila)
@@ -204,7 +202,25 @@ class VistaInicio(ScrollView):
             Color(*tema.borde_claro)
             Line(points=[w.x, w.y, w.x + w.width, w.y], width=1)
             
+    def _actualizar_graficos(self):
+        """Dona, barras, % vs. mes anterior y 'Mayor categoría' calculados con los gastos reales."""
+        categorias = estado.gastos_por_categoria_mes()
+        total = sum(m for _, m in categorias)
+        self.donut_widget.establecer_datos(categorias, total)
+        meses = estado.gastos_ultimos_meses(6)
+        self.grafico_barras.establecer_datos([valor for _, valor in meses])
+        for lbl, (clave, _) in zip(self.labels_meses, meses):
+            lbl.text = MESES_ABREV[clave[1] - 1]
+        self.tarjeta1.badge.etiqueta.text = texto_variacion(estado.variacion_gastos())
+        if categorias:
+            self.tarjeta4.actualizar_valor(categorias[0][0])
+            self.tarjeta4.lbl_sub.text = f"{round(categorias[0][1] / total * 100)}% de tus gastos"
+        else:
+            self.tarjeta4.actualizar_valor("-")
+            self.tarjeta4.lbl_sub.text = "Sin gastos este mes"
+            
     def actualizar_datos(self, *args):
+        self._actualizar_graficos()
         self.tarjeta1.actualizar_valor(f"$ {estado.total_gastado:,.2f}")
         self.tarjeta2.actualizar_valor(f"$ {estado.presupuesto_total - estado.total_gastado:,.2f}")
         self.tarjeta2.lbl_sub.text = f"De $ {estado.presupuesto_total:,.2f}"

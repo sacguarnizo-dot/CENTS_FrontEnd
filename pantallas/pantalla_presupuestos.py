@@ -15,7 +15,10 @@ from estado_app import estado
 from iconos import con_icono
 from componentes.tarjetas import TarjetaBase, TarjetaMetrica, TarjetaPresupuestoCategoria
 from componentes.modales import ModalNuevoPresupuesto
-from componentes.modales_edicion import ModalNuevaCategoria
+from componentes.dialogos import ModalConfirmar
+from componentes.avisos import mostrar_aviso
+from kivy.uix.widget import Widget
+from componentes.modales_edicion import ModalNuevaCategoria, ModalEditarLimites
 
 
 class ContenedorFlujo(BoxLayout):
@@ -78,6 +81,7 @@ class VistaPresupuestos(ScrollView):
             Color(*tema.borde)
             Line(rounded_rectangle=(self.btn_editar.x, self.btn_editar.y, self.btn_editar.width, self.btn_editar.height, 8), width=1)
         self.btn_editar.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w))
+        self.btn_editar.bind(on_release=lambda *a: self.abrir_modal_editar_limites())
         caja_btn.add_widget(self.btn_editar)
         
         self.btn_nuevo = Button(text=con_icono("Nuevo presupuesto", "plus-circle-outline"), markup=True, font_size="12sp", bold=True, color=[1, 1, 1, 1], background_color=[0, 0, 0, 0], size_hint=(None, 1), width=160)
@@ -224,11 +228,52 @@ class VistaPresupuestos(ScrollView):
         items.append(self.btn_nueva_cat)
         
         self.fila_chips.establecer(items)
+        # Acciones de la categoría elegida: quitar su presupuesto o eliminarla
+        if getattr(self, "_fila_acciones_cat", None) is not None:
+            self.tarjeta_cat.remove_widget(self._fila_acciones_cat)
+            self._fila_acciones_cat = None
+        if self.categoria_filtro is not None:
+            fila = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=None, height=32)
+            if estado.existe_presupuesto(self.categoria_filtro):
+                fila.add_widget(self._boton_accion_cat("Quitar presupuesto", "close-circle-outline", self._confirmar_quitar_presupuesto, 160))
+            fila.add_widget(self._boton_accion_cat("Eliminar categoría", "trash-can-outline", self._confirmar_eliminar_categoria, 160))
+            fila.add_widget(Widget())
+            self.tarjeta_cat.add_widget(fila)
+            self._fila_acciones_cat = fila
         if self.categoria_filtro is None:
             self.lbl_c_sub.text = "Organiza tus gastos con categorías personalizadas."
         else:
             self.lbl_c_sub.text = f"Mostrando solo «{self.categoria_filtro}». Toca la categoría otra vez para ver todas."
             
+    def _boton_accion_cat(self, texto, icono, callback, ancho):
+        b = Button(text=con_icono(texto, icono), markup=True, font_size="12sp", bold=True, color=tema.peligro, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=ancho)
+        b.efecto_color = tema.peligro
+        b.bind(pos=lambda w, *a: self._redibujar_btn_peligro(w), size=lambda w, *a: self._redibujar_btn_peligro(w))
+        b.bind(on_release=lambda *a: callback())
+        self._redibujar_btn_peligro(b)
+        return b
+        
+    def _redibujar_btn_peligro(self, w):
+        w.canvas.before.clear()
+        with w.canvas.before:
+            Color(*tema.peligro[:3], 0.5)
+            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 8), width=1)
+            
+    def _confirmar_quitar_presupuesto(self):
+        cat = self.categoria_filtro
+        ModalConfirmar("Quitar presupuesto", "¿Seguro que quieres quitar el presupuesto de esta categoría?",
+                       al_confirmar=lambda: (estado.eliminar_presupuesto(cat), mostrar_aviso("Presupuesto eliminado"))).open()
+        
+    def _confirmar_eliminar_categoria(self):
+        cat = self.categoria_filtro
+        ModalConfirmar("Eliminar categoría", "¿Seguro que quieres eliminar esta categoría y su presupuesto? Los gastos ya registrados se conservan.",
+                       al_confirmar=lambda: self._eliminar_categoria(cat)).open()
+        
+    def _eliminar_categoria(self, cat):
+        self.categoria_filtro = None
+        estado.eliminar_categoria(cat)
+        mostrar_aviso("Categoría eliminada")
+        
     def _elegir_categoria(self, cat):
         """Toca una categoría para filtrar las tarjetas; tocarla de nuevo quita el filtro."""
         if self.categoria_filtro is not None and self.categoria_filtro.lower() == cat.lower():
@@ -241,6 +286,9 @@ class VistaPresupuestos(ScrollView):
     def abrir_modal_nuevo_presupuesto(self):
         dialogo = ModalNuevoPresupuesto(al_guardar=self._cargar_cuadricula)
         dialogo.open()
+        
+    def abrir_modal_editar_limites(self):
+        ModalEditarLimites().open()
         
     def abrir_modal_nueva_categoria(self):
         ModalNuevaCategoria().open()
