@@ -96,6 +96,22 @@ jobs:
           exec /usr/bin/autoreconf -f -i -I /usr/share/aclocal "$@"
           EOF
           chmod +x "$HOME/bin-override/autoreconf"
+
+          cat <<'EOF' > "$HOME/bin-override/pip"
+          #!/usr/bin/env bash
+          if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+            if [[ "$1" == "install" && ( "$*" == *"-U pip"* || "$*" == *"--upgrade pip"* ) ]]; then
+              "$VIRTUAL_ENV/bin/python" -m ensurepip --upgrade --default-pip >/dev/null 2>&1 || true
+              "$VIRTUAL_ENV/bin/python" -m pip install --upgrade --break-system-packages pip 2>/dev/null || true
+              exit 0
+            fi
+            exec "$VIRTUAL_ENV/bin/python" -m pip "$@"
+          fi
+          exec /usr/bin/pip3 "$@"
+          EOF
+          chmod +x "$HOME/bin-override/pip"
+          ln -sf "$HOME/bin-override/pip" "$HOME/bin-override/pip3"
+
           export PATH="$HOME/bin-override:$PATH"
 
           buildozer android debug
