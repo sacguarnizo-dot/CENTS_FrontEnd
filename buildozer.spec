@@ -40,6 +40,7 @@ android.permissions = INTERNET,ACCESS_NETWORK_STATE,READ_MEDIA_IMAGES,READ_EXTER
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
+android.sdk_path = /opt/android-sdk
 android.accept_sdk_license = True
 android.skip_update = False
 
