@@ -25,7 +25,7 @@ android.presplash_color = #000000
 version = 1.0.0
 
 # Librerías usadas por CENTS_FrontEnd
-requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer,android,openssl
+requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer,android
 
 # Orientación recomendada para el panel de CENTS (puede cambiarse a all si se desea rotar)
 orientation = landscape
