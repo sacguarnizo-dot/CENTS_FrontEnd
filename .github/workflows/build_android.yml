@@ -12,6 +12,7 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /opt/android-sdk
       ANDROID_HOME: /opt/android-sdk
+      ACLOCAL_PATH: /usr/share/aclocal
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,7 +26,7 @@ jobs:
       - name: Install dependencies and Android SDK
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev python3-pip python3-setuptools python3-virtualenv
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake m4 libtool libtool-bin gettext pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev python3-pip python3-setuptools python3-virtualenv
           pip3 install --upgrade --break-system-packages buildozer cython==0.29.36
 
           sudo mkdir -p /opt/android-sdk/cmdline-tools /opt/android-sdk/tools/bin
@@ -39,7 +40,9 @@ jobs:
           sudo chmod -R a+rwX /opt/android-sdk
 
       - name: Build APK
-        run: buildozer android debug
+        run: |
+          rm -rf .buildozer
+          buildozer android debug
 
       - name: Upload APK artifact
         if: always()
