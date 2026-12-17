@@ -84,6 +84,12 @@ jobs:
         run: |
           set -e
           rm -rf .buildozer
+
+          mkdir -p "$HOME/bin-override"
+          printf '#!/usr/bin/env bash\nset -e\nlibtoolize --copy --force >/dev/null 2>&1 || true\nexec /usr/bin/autoreconf "$@"\n' > "$HOME/bin-override/autoreconf"
+          chmod +x "$HOME/bin-override/autoreconf"
+          export PATH="$HOME/bin-override:$PATH"
+
           buildozer android debug
 
       - name: Upload APK artifact
