@@ -29,17 +29,44 @@ jobs:
       - name: Cache de Buildozer
         uses: actions/cache@v4
         with:
-          path: .buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          path: |
+            .buildozer
+            ~/.buildozer
+          key: buildozer-v3-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
-      - name: Instalar Buildozer y Cython
+      - name: Instalar Buildozer y filtrar build-tools rc/preview
         run: |
           python -m pip install --upgrade pip
           pip install --upgrade buildozer "cython<3.0" virtualenv
+          python - << 'EOF'
+          import pathlib, re, buildozer.targets.android as target
+          ruta = pathlib.Path(target.__file__)
+          txt = ruta.read_text(encoding="utf-8")
+          patron = r"if not line\.strip\(\)\.startswith\((['\"])build-tools;\1\):"
+          nuevo, n = re.subn(
+              patron,
+              "if not line.strip().startswith('build-tools;') or any(t in line.lower() for t in ('rc', 'alpha', 'beta')):",
+              txt,
+          )
+          if n > 0:
+              ruta.write_text(nuevo, encoding="utf-8")
+              print(f"Buildozer parchado ({n} reemplazo) para ignorar build-tools rc/preview")
+          EOF
+
+      - name: Preinstalar Android SDK estable (build-tools 34.0.0)
+        run: |
+          SDK_LOCAL="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_LOCAL"
+          SDKM=$(find /usr/local/lib/android/sdk -name sdkmanager 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --sdk_root="$SDK_LOCAL" --licenses >/dev/null 2>&1 || true
+            "$SDKM" --sdk_root="$SDK_LOCAL" "platform-tools" "platforms;android-33" "build-tools;34.0.0"
+          fi
+          ls -la "$SDK_LOCAL/build-tools" || true
 
       - name: Compilar APK Debug
         run: |
-          yes | buildozer -v android debug
+          buildozer -v android debug
 
       - name: Subir APK
         uses: actions/upload-artifact@v4

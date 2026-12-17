@@ -61,6 +61,9 @@ class AplicacionCents(MDApp):
         u = estado.usuario_actual
         i18n.configurar(u.get("idioma"), u.get("moneda"))
         self.title = "CENTS - Finanzas Bajo Control"
+        ruta_icono = os.path.join(directorio_base, "assets", "logo.png")
+        if os.path.isfile(ruta_icono):
+            self.icon = ruta_icono
         self.theme_cls.theme_style = "Light"
         self.theme_cls.primary_palette = "Blue"
         Window.clearcolor = tema.fondo_app
