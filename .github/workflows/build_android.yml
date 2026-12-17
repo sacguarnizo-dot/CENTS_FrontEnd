@@ -12,7 +12,8 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /opt/android-sdk
       ANDROID_HOME: /opt/android-sdk
-      ACLOCAL_PATH: /usr/share/aclocal
+      ACLOCAL_PATH: /usr/share/aclocal:/usr/local/share/aclocal
+      LIBTOOLIZE: /usr/bin/libtoolize
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -23,10 +24,34 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install dependencies and Android SDK
+      - name: Install system dependencies and Android SDK
         run: |
+          set -e
           sudo apt-get update -y
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake m4 libtool libtool-bin gettext pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev python3-pip python3-setuptools python3-virtualenv
+          sudo apt-get install -y \
+            build-essential \
+            git \
+            zip \
+            unzip \
+            openjdk-17-jdk \
+            autoconf \
+            automake \
+            m4 \
+            libtool \
+            libtool-bin \
+            gettext \
+            pkg-config \
+            zlib1g-dev \
+            libncurses5-dev \
+            libncursesw5-dev \
+            libtinfo6 \
+            cmake \
+            libffi-dev \
+            libssl-dev \
+            python3-pip \
+            python3-setuptools \
+            python3-virtualenv
+
           pip3 install --upgrade --break-system-packages buildozer cython==0.29.36
 
           EXTRACT_DIR="$HOME/cmdline-extract-$$"
@@ -34,20 +59,28 @@ jobs:
           mkdir -p "$EXTRACT_DIR"
           sudo mkdir -p /opt/android-sdk/cmdline-tools /opt/android-sdk/tools/bin
 
-          curl -fsSL --http1.1 --retry 5 --retry-delay 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$EXTRACT_DIR/cmdlinetools.zip"
+          curl -fsSL --http1.1 --retry 5 --retry-delay 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+            -o "$EXTRACT_DIR/cmdlinetools.zip"
+
           unzip -q "$EXTRACT_DIR/cmdlinetools.zip" -d "$EXTRACT_DIR"
           sudo rm -rf /opt/android-sdk/cmdline-tools/latest
           sudo mv "$EXTRACT_DIR/cmdline-tools" /opt/android-sdk/cmdline-tools/latest
           sudo ln -sf /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager /opt/android-sdk/tools/bin/sdkmanager
 
           yes | sudo /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/opt/android-sdk --licenses >/dev/null
-          sudo /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/opt/android-sdk "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+          sudo /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/opt/android-sdk \
+            "platform-tools" \
+            "platforms;android-33" \
+            "build-tools;33.0.2"
+
           sudo chmod -R a+rwX /opt/android-sdk
           rm -rf "$EXTRACT_DIR"
 
       - name: Build APK
         run: |
           rm -rf .buildozer
+          which libtoolize
           buildozer android debug
 
       - name: Upload APK artifact
