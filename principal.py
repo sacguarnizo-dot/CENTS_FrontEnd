@@ -19,21 +19,24 @@ if sys.platform == "win32":
         except Exception:
             pass
 
-# Configuración de directorio KIVY_HOME local para evitar problemas de permisos en Windows
+_es_android = "ANDROID_ARGUMENT" in os.environ
+
+# Configuración de directorio KIVY_HOME local solo en escritorio
 directorio_base = os.path.dirname(os.path.abspath(__file__))
 if directorio_base not in sys.path:
     sys.path.insert(0, directorio_base)
 
-if "KIVY_HOME" not in os.environ:
+if not _es_android and "KIVY_HOME" not in os.environ:
     os.environ["KIVY_HOME"] = os.path.join(directorio_base, ".kivy")
 
 from kivy.config import Config
-Config.set('graphics', 'width', '1280')
-Config.set('graphics', 'height', '760')
-Config.set('graphics', 'minimum_width', '1024')
-Config.set('graphics', 'minimum_height', '640')
-Config.set('graphics', 'resizable', '1')
-Config.set('input', 'mouse', 'mouse,multitouch_on_demand')
+if not _es_android:
+    Config.set('graphics', 'width', '1280')
+    Config.set('graphics', 'height', '760')
+    Config.set('graphics', 'minimum_width', '1024')
+    Config.set('graphics', 'minimum_height', '640')
+    Config.set('graphics', 'resizable', '1')
+    Config.set('input', 'mouse', 'mouse,multitouch_on_demand')
 
 from kivy.clock import Clock
 from kivymd.app import MDApp

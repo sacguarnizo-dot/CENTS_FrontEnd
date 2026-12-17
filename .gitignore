@@ -5,6 +5,8 @@ venv/
 .venv/
 build/
 dist/
+bin/
+.buildozer/
 .kivy/
 .vscode/
 .idea/

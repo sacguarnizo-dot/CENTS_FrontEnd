@@ -1,8 +1,3 @@
-"""
-CENTS - Paneles de Configuración: Notificaciones, Seguridad y Privacidad
-Cada panel se muestra a la derecha del menú de Configuración con el mismo estilo de tarjetas
-del resto de la app. Los interruptores guardan su estado en `estado`.
-"""
 import os
 import sys
 _dir_raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
