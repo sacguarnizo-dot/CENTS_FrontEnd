@@ -99,18 +99,45 @@ jobs:
 
           cat <<'EOF' > "$HOME/bin-override/pip"
           #!/usr/bin/env bash
+          repair_venv_pip() {
+            if [[ -n "${VIRTUAL_ENV:-}" && -x "$VIRTUAL_ENV/bin/python" ]]; then
+              "$VIRTUAL_ENV/bin/python" -m ensurepip --upgrade --default-pip >/dev/null 2>&1 || true
+              /usr/bin/python3 -m pip install --upgrade --break-system-packages --force-reinstall --target="$("$VIRTUAL_ENV/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" pip >/dev/null 2>&1 || true
+            fi
+          }
+
           if [[ -n "${VIRTUAL_ENV:-}" ]]; then
             if [[ "$1" == "install" && ( "$*" == *"-U pip"* || "$*" == *"--upgrade pip"* ) ]]; then
-              "$VIRTUAL_ENV/bin/python" -m ensurepip --upgrade --default-pip >/dev/null 2>&1 || true
-              "$VIRTUAL_ENV/bin/python" -m pip install --upgrade --break-system-packages pip 2>/dev/null || true
+              repair_venv_pip
               exit 0
             fi
-            exec "$VIRTUAL_ENV/bin/python" -m pip "$@"
+            if ! "$VIRTUAL_ENV/bin/python" -m pip "$@" 2>/dev/null; then
+              repair_venv_pip
+              exec "$VIRTUAL_ENV/bin/python" -m pip "$@"
+            fi
+            exit 0
           fi
           exec /usr/bin/pip3 "$@"
           EOF
           chmod +x "$HOME/bin-override/pip"
           ln -sf "$HOME/bin-override/pip" "$HOME/bin-override/pip3"
+
+          cat <<'EOF' > "$HOME/bin-override/bash"
+          #!/usr/bin/env bash
+          if [[ "$1" == "-c" && "${2:-}" == *"pip install -U pip"* ]]; then
+            VENV_DIR=".buildozer/android/platform/build-arm64-v8a_armeabi-v7a/build/venv"
+            if [[ -x "$VENV_DIR/bin/python" ]]; then
+              "$VENV_DIR/bin/python" -m ensurepip --upgrade --default-pip >/dev/null 2>&1 || true
+              TARGET_DIR="$("$VENV_DIR/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))' 2>/dev/null || true)"
+              if [[ -n "$TARGET_DIR" ]]; then
+                /usr/bin/python3 -m pip install --upgrade --break-system-packages --force-reinstall --target="$TARGET_DIR" pip >/dev/null 2>&1 || true
+              fi
+              exit 0
+            fi
+          fi
+          exec /usr/bin/bash "$@"
+          EOF
+          chmod +x "$HOME/bin-override/bash"
 
           export PATH="$HOME/bin-override:$PATH"
 
