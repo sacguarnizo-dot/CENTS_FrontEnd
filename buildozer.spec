@@ -42,7 +42,8 @@ android.minapi = 21
 android.ndk = 25b
 android.sdk_path = /opt/android-sdk
 android.accept_sdk_license = True
-android.skip_update = False
+android.skip_update = True
+android.build_tools = 33.0.2
 
 # Arquitecturas móviles (64 bits y 32 bits)
 android.archs = arm64-v8a, armeabi-v7a
