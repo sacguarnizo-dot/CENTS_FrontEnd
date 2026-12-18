@@ -5,7 +5,9 @@ Pestañas de Mi Perfil (datos en solo lectura), Notificaciones y Privacidad; Mon
 
 from kivy.animation import Animation
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.label import Label
 from kivy.uix.button import Button
@@ -16,6 +18,7 @@ from tema import tema
 from estado_app import estado
 from iconos import con_icono, glifo
 from efectos import aplicar_efecto_boton
+from responsivo import d, dpad, es_movil_ancho, es_pantalla_chica, enlazar_responsivo
 from componentes.tarjetas import TarjetaBase, BotonPrimario, EntradaTexto, AvatarCircular, BotonPildora
 from pantallas.paneles_configuracion import PanelNotificaciones, PanelPrivacidad
 
@@ -30,9 +33,9 @@ class BotonSubPestana(ButtonBehavior, BoxLayout):
         super().__init__(
             orientation="vertical",
             size_hint_y=None,
-            height=54,
-            padding=[16, 6, 12, 6],
-            spacing=2,
+            height=d(54),
+            padding=dpad(16, 6, 12, 6),
+            spacing=d(2),
             **kwargs
         )
         self.titulo_tab = titulo
@@ -44,7 +47,10 @@ class BotonSubPestana(ButtonBehavior, BoxLayout):
             markup=True,
             font_size="13sp",
             color=tema.primario if self.es_activo else tema.texto_principal,
-            halign="left"
+            halign="left",
+            valign="middle",
+            shorten=True,
+            shorten_from="right"
         )
         self.lbl_t.bind(size=self.lbl_t.setter('text_size'))
         self.add_widget(self.lbl_t)
@@ -53,7 +59,10 @@ class BotonSubPestana(ButtonBehavior, BoxLayout):
             text=self.subtitulo_tab,
             font_size="11sp",
             color=tema.texto_atenuado,
-            halign="left"
+            halign="left",
+            valign="middle",
+            shorten=True,
+            shorten_from="right"
         )
         self.lbl_s.bind(size=self.lbl_s.setter('text_size'))
         self.add_widget(self.lbl_s)
@@ -64,21 +73,22 @@ class BotonSubPestana(ButtonBehavior, BoxLayout):
         self._actualizar_fondo()
         
     def _actualizar_fondo(self, *args):
+        r = d(8)
         self.canvas.before.clear()
         with self.canvas.before:
             if self.es_activo:
                 Color(*tema.fondo_resaltado)
-                RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+                RoundedRectangle(pos=self.pos, size=self.size, radius=[r])
                 Color(*tema.primario)
-                RoundedRectangle(pos=(self.x, self.y + 6), size=(4, self.height - 12), radius=[2])
+                RoundedRectangle(pos=(self.x, self.y + d(6)), size=(d(4), max(d(8), self.height - d(12))), radius=[d(2)])
                 self.lbl_t.color = tema.primario
             else:
                 if self.state == 'down':
                     Color(*tema.fondo_sutil)
-                    RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+                    RoundedRectangle(pos=self.pos, size=self.size, radius=[r])
                 else:
                     Color(0, 0, 0, 0)
-                    RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+                    RoundedRectangle(pos=self.pos, size=self.size, radius=[r])
                 self.lbl_t.color = tema.texto_principal
         self.lbl_s.color = tema.texto_atenuado
 
@@ -88,22 +98,23 @@ class BotonSubPestana(ButtonBehavior, BoxLayout):
 class CampoInformativo(BoxLayout):
     """Campo de solo lectura: muestra un dato con un candado y no se puede editar."""
     def __init__(self, texto="", **kwargs):
-        super().__init__(orientation="horizontal", size_hint_y=None, height=42, padding=[14, 0, 12, 0], spacing=8, **kwargs)
+        super().__init__(orientation="horizontal", size_hint_y=None, height=d(42), padding=dpad(14, 0, 12, 0), spacing=d(8), **kwargs)
         self.lbl = Label(text=texto, font_size="13sp", color=tema.texto_principal, halign="left", valign="middle", shorten=True, shorten_from="right")
         self.lbl.bind(size=self.lbl.setter("text_size"))
-        self.ico = Label(text=glifo("lock-outline"), font_name="Icons", font_size="15sp", color=tema.texto_atenuado, size_hint=(None, 1), width=18)
+        self.ico = Label(text=glifo("lock-outline"), font_name="Icons", font_size="15sp", color=tema.texto_atenuado, size_hint=(None, 1), width=d(18))
         self.add_widget(self.lbl)
         self.add_widget(self.ico)
         self.bind(pos=self._dibujar, size=self._dibujar)
         self._dibujar()
         
     def _dibujar(self, *args):
+        r = d(8)
         self.canvas.before.clear()
         with self.canvas.before:
             Color(*tema.fondo_sutil)
-            RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[r])
             Color(*tema.borde)
-            Line(rounded_rectangle=(self.x, self.y, self.width, self.height, 8), width=1)
+            Line(rounded_rectangle=(self.x, self.y, self.width, self.height, r), width=1)
             
     def establecer_texto(self, texto):
         self.lbl.text = texto
@@ -124,17 +135,27 @@ class VistaConfiguracion(ScrollView):
         self._construir_ui()
         
     def _construir_ui(self):
-        raiz = BoxLayout(
-            orientation="horizontal",
-            spacing=20,
-            padding=[24, 20, 24, 24],
+        movil = es_movil_ancho()
+        chico = es_pantalla_chica()
+        self.raiz = BoxLayout(
+            orientation="vertical" if movil else "horizontal",
+            spacing=d(16),
+            padding=dpad(14, 14, 14, 20) if chico else dpad(24, 20, 24, 24),
             size_hint_y=None
         )
-        raiz.bind(minimum_height=raiz.setter('height'))
+        self.raiz.bind(minimum_height=self.raiz.setter('height'))
         
-        # 1. Pestañas de subnavegación izquierda
-        tarjeta_sub = TarjetaBase(orientation="vertical", padding=[12, 12, 12, 12], spacing=4, size_hint=(None, None), width=230, pos_hint={"top": 1})
-        tarjeta_sub.bind(minimum_height=tarjeta_sub.setter('height'))
+        # 1. Pestañas de subnavegación izquierda (o arriba en móvil)
+        self.tarjeta_sub = TarjetaBase(
+            orientation="vertical",
+            padding=dpad(10, 10, 10, 10),
+            spacing=d(4),
+            size_hint=(1, None) if movil else (None, None),
+            pos_hint={"top": 1}
+        )
+        if not movil:
+            self.tarjeta_sub.width = d(230)
+        self.tarjeta_sub.bind(minimum_height=self.tarjeta_sub.setter('height'))
         
         pestanas = [
             ("Mi perfil", "Datos personales", True),
@@ -147,33 +168,34 @@ class VistaConfiguracion(ScrollView):
             btn = BotonSubPestana(titulo=t, subtitulo=s, activo=act)
             btn.bind(on_release=lambda b, tit=t: self._seleccionar_subpestana(tit))
             self.botones_subpestanas.append(btn)
-            tarjeta_sub.add_widget(btn)
+            self.tarjeta_sub.add_widget(btn)
             
-        raiz.add_widget(tarjeta_sub)
+        self.raiz.add_widget(self.tarjeta_sub)
         
         # 2. Contenido Derecho
-        contenido_der = BoxLayout(orientation="vertical", spacing=18, size_hint_x=1, size_hint_y=None)
+        contenido_der = BoxLayout(orientation="vertical", spacing=d(16), size_hint_x=1, size_hint_y=None)
         contenido_der.bind(minimum_height=contenido_der.setter('height'))
         
         # Tarjeta 1: Información del perfil
-        self.tarjeta1 = TarjetaBase(orientation="vertical", padding=[24, 20, 24, 20], spacing=16, size_hint_y=None)
+        self.tarjeta1 = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(14), size_hint_y=None)
         self.tarjeta1.bind(minimum_height=self.tarjeta1.setter('height'))
         
-        c1_enc = BoxLayout(orientation="vertical", spacing=2, size_hint_y=None, height=40)
-        self.lbl_c1_t = Label(text="[b]Información del perfil[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left")
-        self.lbl_c1_t.bind(size=self.lbl_c1_t.setter('text_size'))
-        self.lbl_c1_s = Label(text="Estos son los datos asociados a tu cuenta.", font_size="12sp", color=tema.texto_atenuado, halign="left")
-        self.lbl_c1_s.bind(size=self.lbl_c1_s.setter('text_size'))
+        c1_enc = BoxLayout(orientation="vertical", spacing=d(2), size_hint_y=None)
+        c1_enc.bind(minimum_height=c1_enc.setter('height'))
+        self.lbl_c1_t = Label(text="[b]Información del perfil[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left", valign="top", size_hint_y=None)
+        self.lbl_c1_t.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)), texture_size=lambda w, ts: setattr(w, 'height', max(d(22), ts[1])))
+        self.lbl_c1_s = Label(text="Estos son los datos asociados a tu cuenta.", font_size="12sp", color=tema.texto_atenuado, halign="left", valign="top", size_hint_y=None)
+        self.lbl_c1_s.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)), texture_size=lambda w, ts: setattr(w, 'height', max(d(18), ts[1])))
         c1_enc.add_widget(self.lbl_c1_t)
         c1_enc.add_widget(self.lbl_c1_s)
         self.tarjeta1.add_widget(c1_enc)
         
         # Foto de perfil con AvatarCircular centrado
-        self.lbl_fp = Label(text="Foto de perfil", font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=18, halign="left")
+        self.lbl_fp = Label(text="Foto de perfil", font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
         self.lbl_fp.bind(size=self.lbl_fp.setter('text_size'))
         self.tarjeta1.add_widget(self.lbl_fp)
         
-        fila_foto = BoxLayout(orientation="horizontal", spacing=14, size_hint_y=None, height=54)
+        fila_foto = BoxLayout(orientation="horizontal", spacing=d(14), size_hint_y=None, height=d(54))
         self.avatar_foto = AvatarCircular(usuario=True, texto="SG", diametro=48, color_fondo=[0.25, 0.45, 0.90, 1], pos_hint={"center_y": 0.5})
         fila_foto.add_widget(self.avatar_foto)
         
@@ -183,65 +205,75 @@ class VistaConfiguracion(ScrollView):
         self.tarjeta1.add_widget(fila_foto)
         
         # Nombre completo y correo (solo se visualizan)
-        fila_campos = BoxLayout(orientation="horizontal", spacing=16, size_hint_y=None, height=64)
+        self.fila_campos = GridLayout(cols=1 if chico else 2, spacing=d(12), size_hint_y=None)
+        self.fila_campos.bind(minimum_height=self.fila_campos.setter('height'))
         u = estado.usuario_actual
-        col_nc = BoxLayout(orientation="vertical", spacing=4)
+        col_nc = BoxLayout(orientation="vertical", spacing=d(4), size_hint_y=None)
+        col_nc.bind(minimum_height=col_nc.setter('height'))
         col_nc.add_widget(self._crear_etiqueta("NOMBRE COMPLETO"))
         self.campo_nombre = CampoInformativo(f"{u.get('primer_nombre', '')} {u.get('apellido', '')}".strip())
         col_nc.add_widget(self.campo_nombre)
-        fila_campos.add_widget(col_nc)
+        self.fila_campos.add_widget(col_nc)
         
-        col_em = BoxLayout(orientation="vertical", spacing=4)
+        col_em = BoxLayout(orientation="vertical", spacing=d(4), size_hint_y=None)
+        col_em.bind(minimum_height=col_em.setter('height'))
         col_em.add_widget(self._crear_etiqueta("CORREO ELECTRÓNICO"))
         self.campo_correo = CampoInformativo(u.get("correo", ""))
         col_em.add_widget(self.campo_correo)
-        fila_campos.add_widget(col_em)
-        self.tarjeta1.add_widget(fila_campos)
+        self.fila_campos.add_widget(col_em)
+        self.tarjeta1.add_widget(self.fila_campos)
         estado.bind(usuario_actual=self._refrescar_datos)
         
         # Moneda e Idioma con BotonPildora
-        fila_pildoras = BoxLayout(orientation="horizontal", spacing=16, size_hint_y=None, height=66)
-        self.fila_pildoras = fila_pildoras
+        self.fila_pildoras = GridLayout(cols=1 if chico else 2, spacing=d(14), size_hint_y=None)
+        self.fila_pildoras.bind(minimum_height=self.fila_pildoras.setter('height'))
         
-        col_mon = BoxLayout(orientation="vertical", spacing=6)
+        cols_opc = 2 if Window.width < d(440) else 3
+        col_mon = BoxLayout(orientation="vertical", spacing=d(6), size_hint_y=None)
+        col_mon.bind(minimum_height=col_mon.setter('height'))
         col_mon.add_widget(self._crear_etiqueta("MONEDA"))
-        fila_mon_btn = BoxLayout(orientation="horizontal", spacing=8)
+        self.fila_mon_btn = GridLayout(cols=cols_opc, spacing=d(8), size_hint_y=None)
+        self.fila_mon_btn.bind(minimum_height=self.fila_mon_btn.setter('height'))
         self.botones_mon = []
         for m in ["USD ($)", "EUR (€)", "MXN (Peso)"]:
             b = BotonPildora(texto=m, activo=(m == self.moneda_seleccionada))
             b.bind(on_release=lambda btn, cur=m: self._seleccionar_moneda(cur))
             self.botones_mon.append((b, m))
-            fila_mon_btn.add_widget(b)
-        col_mon.add_widget(fila_mon_btn)
-        fila_pildoras.add_widget(col_mon)
+            self.fila_mon_btn.add_widget(b)
+        col_mon.add_widget(self.fila_mon_btn)
+        self.fila_pildoras.add_widget(col_mon)
         
-        col_idm = BoxLayout(orientation="vertical", spacing=6)
+        col_idm = BoxLayout(orientation="vertical", spacing=d(6), size_hint_y=None)
+        col_idm.bind(minimum_height=col_idm.setter('height'))
         col_idm.add_widget(self._crear_etiqueta("IDIOMA"))
-        fila_idm_btn = BoxLayout(orientation="horizontal", spacing=8)
+        self.fila_idm_btn = GridLayout(cols=cols_opc, spacing=d(8), size_hint_y=None)
+        self.fila_idm_btn.bind(minimum_height=self.fila_idm_btn.setter('height'))
         self.botones_idm = []
         for l in ["Español (ES)", "English (EN)", "Português (PT)"]:
             b = BotonPildora(texto=l, activo=(l == self.idioma_seleccionado))
             b.bind(on_release=lambda btn, lng=l: self._seleccionar_idioma(lng))
             self.botones_idm.append((b, l))
-            fila_idm_btn.add_widget(b)
-        col_idm.add_widget(fila_idm_btn)
-        fila_pildoras.add_widget(col_idm)
+            self.fila_idm_btn.add_widget(b)
+        col_idm.add_widget(self.fila_idm_btn)
+        self.fila_pildoras.add_widget(col_idm)
         
-        self.tarjeta1.add_widget(fila_pildoras)
+        self.tarjeta1.add_widget(self.fila_pildoras)
         contenido_der.add_widget(self.tarjeta1)
         
         # Tarjeta 2: Apariencia (Modo Claro y Oscuro)
-        self.tarjeta2 = TarjetaBase(orientation="vertical", padding=[24, 20, 24, 20], spacing=14, size_hint_y=None, height=136)
-        c2_enc = BoxLayout(orientation="vertical", spacing=2, size_hint_y=None, height=36)
-        self.lbl_c2_t = Label(text="[b]Apariencia[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left")
-        self.lbl_c2_t.bind(size=self.lbl_c2_t.setter('text_size'))
-        self.lbl_c2_s = Label(text="Selecciona cómo quieres ver la aplicación.", font_size="12sp", color=tema.texto_atenuado, halign="left")
-        self.lbl_c2_s.bind(size=self.lbl_c2_s.setter('text_size'))
+        self.tarjeta2 = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(12), size_hint_y=None)
+        self.tarjeta2.bind(minimum_height=self.tarjeta2.setter('height'))
+        c2_enc = BoxLayout(orientation="vertical", spacing=d(2), size_hint_y=None)
+        c2_enc.bind(minimum_height=c2_enc.setter('height'))
+        self.lbl_c2_t = Label(text="[b]Apariencia[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left", valign="top", size_hint_y=None)
+        self.lbl_c2_t.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)), texture_size=lambda w, ts: setattr(w, 'height', max(d(22), ts[1])))
+        self.lbl_c2_s = Label(text="Selecciona cómo quieres ver la aplicación.", font_size="12sp", color=tema.texto_atenuado, halign="left", valign="top", size_hint_y=None)
+        self.lbl_c2_s.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)), texture_size=lambda w, ts: setattr(w, 'height', max(d(18), ts[1])))
         c2_enc.add_widget(self.lbl_c2_t)
         c2_enc.add_widget(self.lbl_c2_s)
         self.tarjeta2.add_widget(c2_enc)
         
-        fila_tema = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=40)
+        fila_tema = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None, height=d(40))
         self.botones_tema = []
         for opt in [TEMA_CLARO, TEMA_OSCURO]:
             b = BotonPildora(texto=opt, markup=True, activo=(opt == self.tema_seleccionado), size_hint_x=0.5)
@@ -252,7 +284,7 @@ class VistaConfiguracion(ScrollView):
         contenido_der.add_widget(self.tarjeta2)
         
         # Botón Guardar
-        self.btn_guardar = BotonPrimario(text="Guardar cambios", size_hint=(None, None), size=(160, 44))
+        self.btn_guardar = BotonPrimario(text="Guardar cambios", size_hint=(None, None), size=(d(160), d(44)))
         self.btn_guardar.bind(on_release=lambda *a: self.guardar())
         contenido_der.add_widget(self.btn_guardar)
         
@@ -262,14 +294,29 @@ class VistaConfiguracion(ScrollView):
             "Notificaciones": PanelNotificaciones(),
             "Privacidad": PanelPrivacidad(),
         }
-        self.zona_der = BoxLayout(orientation="vertical", size_hint_y=None)
+        self.zona_der = BoxLayout(orientation="vertical", size_hint_x=1, size_hint_y=None)
         self.zona_der.bind(minimum_height=self.zona_der.setter('height'))
         self.zona_der.add_widget(contenido_der)
-        raiz.add_widget(self.zona_der)
-        self.add_widget(raiz)
+        self.raiz.add_widget(self.zona_der)
+        self.add_widget(self.raiz)
+        enlazar_responsivo(self, self._al_redimensionar)
+
+    def _al_redimensionar(self, *args):
+        movil = es_movil_ancho()
+        chico = es_pantalla_chica()
+        self.raiz.orientation = "vertical" if movil else "horizontal"
+        self.raiz.padding = dpad(14, 14, 14, 20) if chico else dpad(24, 20, 24, 24)
+        self.tarjeta_sub.size_hint_x = 1 if movil else None
+        if not movil:
+            self.tarjeta_sub.width = d(230)
+        self.fila_campos.cols = 1 if chico else 2
+        self.fila_pildoras.cols = 1 if chico else 2
+        cols_opc = 2 if Window.width < d(440) else 3
+        self.fila_mon_btn.cols = cols_opc
+        self.fila_idm_btn.cols = cols_opc
         
     def _crear_etiqueta(self, texto):
-        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=18, halign="left")
+        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
         lbl.bind(size=lbl.setter('text_size'))
         self.etiquetas_campo.append(lbl)
         return lbl

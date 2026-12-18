@@ -27,8 +27,8 @@ version = 1.0.0
 # Librerías usadas por CENTS_FrontEnd
 requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer,android,openssl
 
-# Orientación recomendada para el panel de CENTS (puede cambiarse a all si se desea rotar)
-orientation = landscape
+# Orientación adaptable para móvil (vertical y horizontal)
+orientation = all
 
 # 0 muestra la barra de estado de Android
 fullscreen = 0

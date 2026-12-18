@@ -25,6 +25,7 @@ from PIL import Image as PilImage
 from componentes.avisos import mostrar_aviso
 from componentes.tarjetas import BotonPrimario
 from estado_app import estado
+from responsivo import d, dpad
 from tema import tema
 
 LIMITE_BYTES = 5 * 1024 * 1024
@@ -76,8 +77,8 @@ class ModalSelectorArchivo(ModalView):
     """Selector de archivos dentro de Kivy para móvil y respaldo en escritorio."""
 
     def __init__(self, titulo, filtros, al_elegir, **kwargs):
-        ancho = min(640, max(320, Window.width - 36))
-        alto = min(560, max(380, Window.height - 48))
+        ancho = min(d(640), max(d(300), Window.width - d(28)))
+        alto = min(d(560), max(d(360), Window.height - d(36)))
         super().__init__(
             size_hint=(None, None),
             size=(ancho, alto),
@@ -88,7 +89,7 @@ class ModalSelectorArchivo(ModalView):
         self._al_elegir = al_elegir
         self._rutas = _rutas_rapidas_movil()
 
-        tarjeta = BoxLayout(orientation="vertical", padding=[20, 18, 20, 18], spacing=12)
+        tarjeta = BoxLayout(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(10))
         tarjeta.bind(pos=self._fondo, size=self._fondo)
 
         lbl_t = Label(
@@ -97,13 +98,13 @@ class ModalSelectorArchivo(ModalView):
             font_size="18sp",
             color=tema.texto_principal,
             size_hint_y=None,
-            height=28,
+            height=d(28),
             halign="left",
         )
         lbl_t.bind(size=lbl_t.setter("text_size"))
         tarjeta.add_widget(lbl_t)
 
-        barra_rutas = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=34)
+        barra_rutas = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(36))
         for etiqueta, ruta_dir in self._rutas[:4]:
             b = Button(
                 text=etiqueta,
@@ -122,7 +123,7 @@ class ModalSelectorArchivo(ModalView):
         self.selector.bind(on_submit=lambda *a: self._confirmar())
         tarjeta.add_widget(self.selector)
 
-        fila_btn = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=44)
+        fila_btn = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None, height=d(44))
         btn_cancelar = Button(
             text="Cancelar",
             font_size="14sp",
@@ -146,13 +147,13 @@ class ModalSelectorArchivo(ModalView):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.fondo_tarjeta)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[16])
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(16)])
 
     def _contorno(self, w, *args):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.borde)
-            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 8), width=1)
+            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1)
 
     def _confirmar(self):
         sel = self.selector.selection

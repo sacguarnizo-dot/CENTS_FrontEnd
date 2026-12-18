@@ -13,6 +13,7 @@ if _dir_raiz not in sys.path:
     sys.path.insert(0, _dir_raiz)
 
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -20,20 +21,22 @@ from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
 from tema import tema
 from componentes.tarjetas import BotonPrimario
+from responsivo import d, dpad
 
 
 class ModalDecision(ModalView):
     def __init__(self, titulo, mensaje, botones, ancho=440, **kwargs):
-        super().__init__(size_hint=(None, None), size=(ancho, 232), auto_dismiss=True, background_color=[0, 0, 0, 0.55], **kwargs)
-        tarjeta = BoxLayout(orientation="vertical", padding=[28, 24, 28, 24], spacing=12)
+        ancho_px = min(d(ancho), max(d(280), Window.width - d(32)))
+        super().__init__(size_hint=(None, None), size=(ancho_px, d(236)), auto_dismiss=True, background_color=[0, 0, 0, 0.55], **kwargs)
+        tarjeta = BoxLayout(orientation="vertical", padding=dpad(24, 20, 24, 20), spacing=d(12))
         tarjeta.bind(pos=self._fondo, size=self._fondo)
-        lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="18sp", color=tema.texto_principal, size_hint_y=None, height=28, halign="left")
+        lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="18sp", color=tema.texto_principal, size_hint_y=None, height=d(28), halign="left")
         lbl_t.bind(size=lbl_t.setter("text_size"))
         lbl_m = Label(text=mensaje, font_size="13sp", color=tema.texto_secundario, halign="left", valign="top")
         lbl_m.bind(size=lbl_m.setter("text_size"))
         tarjeta.add_widget(lbl_t)
         tarjeta.add_widget(lbl_m)
-        fila = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=44)
+        fila = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None, height=d(44))
         for texto, callback, estilo in botones:
             fila.add_widget(self._boton(texto, callback, estilo))
         tarjeta.add_widget(fila)
@@ -43,7 +46,7 @@ class ModalDecision(ModalView):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.fondo_tarjeta)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[16])
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(16)])
 
     def _boton(self, texto, callback, estilo):
         if estilo == "primario":
@@ -62,10 +65,10 @@ class ModalDecision(ModalView):
         with w.canvas.before:
             if peligro:
                 Color(*tema.peligro)
-                RoundedRectangle(pos=w.pos, size=w.size, radius=[8])
+                RoundedRectangle(pos=w.pos, size=w.size, radius=[d(8)])
             else:
                 Color(*tema.borde)
-                Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 8), width=1)
+                Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1)
 
     def _pulsar(self, callback):
         self.dismiss()

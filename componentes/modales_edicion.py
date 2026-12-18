@@ -33,6 +33,7 @@ from componentes.avisos import mostrar_aviso
 from componentes.calendario import ModalCalendario
 from componentes.selector_foto import elegir_comprobante
 from componentes.vista_previa import ver_comprobante
+from responsivo import d, dpad, es_pantalla_chica
 
 
 def _unicos(*listas):
@@ -72,8 +73,9 @@ class ModalFormulario(ModalView):
     Al guardar válido llama a al_guardar(dict), muestra `mensaje_ok` y se cierra.
     """
     def __init__(self, titulo, subtitulo, campos, texto_guardar="Guardar cambios", al_guardar=None, alto=640, mensaje_ok=None, **kwargs):
-        alto = min(alto, max(420, Window.height - 40))
-        super().__init__(size_hint=(None, None), size=(520, alto), auto_dismiss=True, background_color=[0, 0, 0, 0.55], **kwargs)
+        ancho_px = min(d(520), max(d(300), Window.width - d(24)))
+        alto_px = min(d(alto), max(d(360), Window.height - d(28)))
+        super().__init__(size_hint=(None, None), size=(ancho_px, alto_px), auto_dismiss=True, background_color=[0, 0, 0, 0.55], **kwargs)
         self._campos = campos
         self._al_guardar_cb = al_guardar
         self._mensaje_ok = mensaje_ok
@@ -85,27 +87,29 @@ class ModalFormulario(ModalView):
 
     # ------------------------------------------------------------------ interfaz
     def _construir_ui(self, titulo, subtitulo, texto_guardar):
-        contenedor = BoxLayout(orientation="vertical", padding=[28, 24, 28, 24], spacing=14)
+        contenedor = BoxLayout(orientation="vertical", padding=dpad(22, 20, 22, 20), spacing=d(12))
         contenedor.bind(pos=lambda w, *a: self._redibujar_tarjeta(w), size=lambda w, *a: self._redibujar_tarjeta(w))
 
-        encabezado = BoxLayout(orientation="vertical", size_hint_y=None, height=50, spacing=4)
-        lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="20sp", color=tema.texto_principal, halign="left")
+        encabezado = BoxLayout(orientation="vertical", size_hint_y=None, spacing=d(4))
+        encabezado.bind(minimum_height=encabezado.setter("height"))
+        lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="19sp", color=tema.texto_principal, size_hint_y=None, height=d(28), halign="left", valign="middle")
         lbl_t.bind(size=lbl_t.setter("text_size"))
-        lbl_sub = Label(text=subtitulo, font_size="13sp", color=tema.texto_secundario, halign="left")
-        lbl_sub.bind(size=lbl_sub.setter("text_size"))
+        lbl_sub = Label(text=subtitulo, font_size="12sp", color=tema.texto_secundario, size_hint_y=None, halign="left", valign="top")
+        lbl_sub.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
+        lbl_sub.bind(texture_size=lambda w, ts: setattr(w, "height", max(d(18), ts[1] + d(2))))
         encabezado.add_widget(lbl_t)
         encabezado.add_widget(lbl_sub)
         contenedor.add_widget(encabezado)
 
         desplazable = ScrollView(size_hint=(1, 1), do_scroll_x=False)
-        formulario = BoxLayout(orientation="vertical", spacing=12, size_hint_y=None)
+        formulario = BoxLayout(orientation="vertical", spacing=d(12), size_hint_y=None)
         formulario.bind(minimum_height=formulario.setter("height"))
 
         i = 0
         while i < len(self._campos):
             c = self._campos[i]
-            if c.get("mitad") and i + 1 < len(self._campos) and self._campos[i + 1].get("mitad"):
-                fila = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=66)
+            if not es_pantalla_chica() and c.get("mitad") and i + 1 < len(self._campos) and self._campos[i + 1].get("mitad"):
+                fila = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None, height=d(68))
                 fila.add_widget(self._columna(c))
                 fila.add_widget(self._columna(self._campos[i + 1]))
                 formulario.add_widget(fila)
@@ -119,11 +123,11 @@ class ModalFormulario(ModalView):
         desplazable.add_widget(formulario)
         contenedor.add_widget(desplazable)
 
-        self.lbl_error = Label(text="", font_size="12sp", color=tema.peligro, size_hint_y=None, height=18, halign="left")
+        self.lbl_error = Label(text="", font_size="12sp", color=tema.peligro, size_hint_y=None, height=d(18), halign="left")
         self.lbl_error.bind(size=self.lbl_error.setter("text_size"))
         contenedor.add_widget(self.lbl_error)
 
-        fila_btn = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=44)
+        fila_btn = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None, height=d(44))
         btn_cancelar = Button(text="Cancelar", font_size="14sp", bold=True, background_color=[0, 0, 0, 0], color=tema.texto_secundario)
         btn_cancelar.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w))
         btn_cancelar.bind(on_release=lambda *a: self.dismiss())
@@ -136,12 +140,12 @@ class ModalFormulario(ModalView):
         self.add_widget(contenedor)
 
     def _crear_etiqueta(self, texto):
-        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=20, halign="left")
+        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(20), halign="left")
         lbl.bind(size=lbl.setter("text_size"))
         return lbl
 
     def _columna(self, c):
-        col = BoxLayout(orientation="vertical", spacing=4)
+        col = BoxLayout(orientation="vertical", spacing=d(4))
         col.add_widget(self._crear_etiqueta(c["etiqueta"]))
         col.add_widget(self._crear_control(c))
         return col
@@ -163,9 +167,9 @@ class ModalFormulario(ModalView):
         return w
 
     def _crear_fecha(self, c):
-        caja = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=42)
+        caja = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(44))
         w = self._crear_entrada(dict(c, hint=c.get("hint", "dd/mm/aaaa")))
-        btn = Button(text=glifo("calendar-month-outline"), font_name="Icons", font_size="20sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=42)
+        btn = Button(text=glifo("calendar-month-outline"), font_name="Icons", font_size="20sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=d(44))
         btn.bind(pos=lambda b, *a: self._redibujar_btn_contorno(b), size=lambda b, *a: self._redibujar_btn_contorno(b))
         btn.bind(on_release=lambda *a: self._abrir_calendario(w))
         self._redibujar_btn_contorno(btn)
@@ -179,9 +183,9 @@ class ModalFormulario(ModalView):
     def _crear_archivo(self, c):
         clave = c["clave"]
         self._valores[clave] = c.get("valor", "")
-        caja = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=40)
+        caja = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(42))
         b = Button(markup=True, font_size="12sp", bold=True, color=tema.primario, background_color=[0, 0, 0, 0])
-        ojo = Button(text=glifo("eye-outline"), font_name="Icons", font_size="20sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=40)
+        ojo = Button(text=glifo("eye-outline"), font_name="Icons", font_size="20sp", color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=d(42))
         for w in (b, ojo):
             w.bind(pos=lambda x, *a: self._redibujar_btn_contorno(x), size=lambda x, *a: self._redibujar_btn_contorno(x))
         ojo.bind(on_release=lambda *a: ver_comprobante(self._valores[clave]))
@@ -216,12 +220,12 @@ class ModalFormulario(ModalView):
         if valor and valor not in opciones:
             opciones.append(valor)
         self._valores[clave] = valor if valor in opciones else (opciones[0] if opciones else None)
-        por_fila = 4 if max((len(o) for o in opciones), default=0) <= 11 else 3
+        por_fila = 2 if es_pantalla_chica() else (4 if max((len(o) for o in opciones), default=0) <= 11 else 3)
         filas = [opciones[i:i + por_fila] for i in range(0, len(opciones), por_fila)]
-        bloque = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None, height=max(0, len(filas) * 36 + max(0, len(filas) - 1) * 6))
+        bloque = BoxLayout(orientation="vertical", spacing=d(6), size_hint_y=None, height=max(0, len(filas) * d(38) + max(0, len(filas) - 1) * d(6)))
         pildoras = []
         for ops in filas:
-            fila = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=36)
+            fila = BoxLayout(orientation="horizontal", spacing=d(6), size_hint_y=None, height=d(38))
             for op in ops:
                 b = BotonPildora(texto=op, activo=(op == self._valores[clave]))
                 b.font_size = "11sp"
@@ -243,13 +247,13 @@ class ModalFormulario(ModalView):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.fondo_tarjeta)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[16])
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(16)])
 
     def _redibujar_btn_contorno(self, w):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.borde)
-            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 8), width=1)
+            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1)
 
     def _al_abrir(self, *args):
         primero = next(iter(self._inputs.values()), None)

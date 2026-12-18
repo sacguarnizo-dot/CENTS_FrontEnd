@@ -26,6 +26,7 @@ from tema import tema
 from efectos import gestor_hover
 from iconos import glifo
 from estado_app import estado
+from responsivo import d, dpad
 
 _RESAMPLE_LANCZOS = getattr(getattr(PilImage, "Resampling", PilImage), "LANCZOS", PilImage.LANCZOS)
 
@@ -58,10 +59,11 @@ class AvatarCircular(BoxLayout):
     diametro = NumericProperty(40)
     
     def __init__(self, texto="U", diametro=40, color_fondo=None, color_texto=[1, 1, 1, 1], usuario=False, **kwargs):
+        diam_px = d(diametro)
         super().__init__(
             orientation="vertical",
             size_hint=(None, None),
-            size=(diametro, diametro),
+            size=(diam_px, diam_px),
             **kwargs
         )
         self.diametro = diametro
@@ -128,7 +130,7 @@ class BotonPildora(Button):
     Responde visualmente al estado activo, hover, pulsado y modo claro/oscuro.
     """
     activo = BooleanProperty(False)
-    radio = ListProperty([8, 8, 8, 8])
+    radio = ListProperty([d(8), d(8), d(8), d(8)])
     
     def __init__(self, texto="", activo=False, **kwargs):
         kwargs.setdefault('background_normal', '')
@@ -139,6 +141,9 @@ class BotonPildora(Button):
         self.font_size = "12sp"
         self.efecto_sobre_primario = lambda: self.activo
         self.bold = True
+        self.halign = "center"
+        self.valign = "middle"
+        self.bind(size=lambda w, *a: setattr(w, 'text_size', (max(1, w.width - d(8)), None)))
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo, state=self._actualizar_fondo, activo=self._actualizar_fondo)
         tema.enlazar_modo(self._actualizar_fondo)
@@ -186,10 +191,10 @@ class EntradaTexto(TextInput):
     def __init__(self, **kwargs):
         kwargs.setdefault('multiline', False)
         kwargs.setdefault('size_hint_y', None)
-        kwargs.setdefault('height', 42)
-        kwargs.setdefault('padding', [14, 11, 14, 11])
+        kwargs.setdefault('height', d(44))
+        kwargs.setdefault('padding', dpad(14, 11, 14, 11))
         kwargs.setdefault('font_size', '13sp')
-        kwargs.setdefault('cursor_width', 2)
+        kwargs.setdefault('cursor_width', d(2))
         kwargs.setdefault('write_tab', False)
         super().__init__(**kwargs)
 
@@ -205,11 +210,11 @@ class EntradaTexto(TextInput):
         with self.canvas.before:
             # Halo de foco/hover: se dibuja primero para quedar por debajo del campo
             self._color_halo = Color(*tema.primario[:3], 0)
-            self._line_halo = Line(rounded_rectangle=(self.x - 1, self.y - 1, self.width + 2, self.height + 2, 9), width=3.5)
+            self._line_halo = Line(rounded_rectangle=(self.x - 1, self.y - 1, self.width + 2, self.height + 2, d(9)), width=3.5)
             self._color_fondo = Color(*tema.fondo_entrada)
-            self._rect_fondo = RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+            self._rect_fondo = RoundedRectangle(pos=self.pos, size=self.size, radius=[d(8)])
             self._color_borde = Color(*tema.borde)
-            self._line_borde = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, 8), width=1)
+            self._line_borde = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, d(8)), width=1)
 
         # Cursor de texto propio ("|" parpadeante): el nativo se oculta para que siempre se vea y combine con la app
         self.cursor_color = [0, 0, 0, 0]
@@ -228,8 +233,8 @@ class EntradaTexto(TextInput):
     def _actualizar_geometria(self, *args):
         self._rect_fondo.pos = self.pos
         self._rect_fondo.size = self.size
-        self._line_borde.rounded_rectangle = (self.x, self.y, self.width, self.height, 8)
-        self._line_halo.rounded_rectangle = (self.x - 1, self.y - 1, self.width + 2, self.height + 2, 9)
+        self._line_borde.rounded_rectangle = (self.x, self.y, self.width, self.height, d(8))
+        self._line_halo.rounded_rectangle = (self.x - 1, self.y - 1, self.width + 2, self.height + 2, d(9))
 
     def _al_hover(self, dentro):
         self._hover = dentro
@@ -315,7 +320,7 @@ EntradaEstilizada = EntradaTexto
 
 class TarjetaBase(BoxLayout):
     """Contenedor de tarjeta SaaS con esquinas redondeadas y borde sutil."""
-    radio = ListProperty([12, 12, 12, 12])
+    radio = ListProperty([d(12), d(12), d(12), d(12)])
     tiene_borde = BooleanProperty(True)
     fondo_personalizado = ListProperty([])
     
@@ -340,13 +345,13 @@ class BadgeEstado(BoxLayout):
     tipo_badge = StringProperty("exito")
     
     def __init__(self, texto="", tipo_badge="exito", **kwargs):
-        super().__init__(size_hint=(None, None), height=26, padding=[10, 2, 10, 2], **kwargs)
+        super().__init__(size_hint=(None, None), height=d(26), padding=dpad(10, 2, 10, 2), **kwargs)
         self.texto = texto
         self.tipo_badge = tipo_badge
         
-        self.etiqueta = Label(text=self.texto, markup=True, font_size="11sp", bold=True, size_hint=(None, 1))
+        self.etiqueta = Label(text=self.texto, markup=True, font_size="11sp", bold=True, size_hint=(None, 1), valign="middle")
         self.etiqueta.bind(texture_size=lambda *a: setattr(self.etiqueta, 'width', self.etiqueta.texture_size[0]))
-        self.etiqueta.bind(width=lambda *a: setattr(self, 'width', self.etiqueta.width + 20))
+        self.etiqueta.bind(width=lambda *a: setattr(self, 'width', self.etiqueta.width + d(20)))
         self.add_widget(self.etiqueta)
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
@@ -373,13 +378,13 @@ class BadgeEstado(BoxLayout):
                 tc = tema.texto_secundario
                 
             Color(*bg)
-            RoundedRectangle(pos=self.pos, size=self.size, radius=[13])
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[d(13)])
             self.etiqueta.color = tc
 
 class TarjetaMetrica(TarjetaBase):
     """Tarjeta superior KPI con título, valor principal y variación/subtítulo."""
     def __init__(self, titulo="", valor="", subtitulo="", texto_badge="", es_positivo=True, **kwargs):
-        super().__init__(orientation="vertical", padding=[20, 16, 20, 16], spacing=6, **kwargs)
+        super().__init__(orientation="vertical", padding=dpad(16, 14, 16, 14), spacing=d(6), **kwargs)
         self.titulo_str = titulo
         self.valor_str = valor
         self.subtitulo_str = subtitulo
@@ -389,11 +394,14 @@ class TarjetaMetrica(TarjetaBase):
         # Título
         self.lbl_titulo = Label(
             text=titulo,
-            font_size="13sp",
+            font_size="12sp",
             color=tema.texto_secundario,
             size_hint_y=None,
-            height=20,
-            halign="left"
+            height=d(20),
+            halign="left",
+            valign="middle",
+            shorten=True,
+            shorten_from="right"
         )
         self.lbl_titulo.bind(size=self.lbl_titulo.setter('text_size'))
         self.add_widget(self.lbl_titulo)
@@ -402,17 +410,20 @@ class TarjetaMetrica(TarjetaBase):
         self.lbl_val = Label(
             text=f"[b]{valor}[/b]",
             markup=True,
-            font_size="24sp",
+            font_size="21sp",
             color=tema.texto_principal,
             size_hint_y=None,
-            height=34,
-            halign="left"
+            height=d(32),
+            halign="left",
+            valign="middle",
+            shorten=True,
+            shorten_from="right"
         )
         self.lbl_val.bind(size=self.lbl_val.setter('text_size'))
         self.add_widget(self.lbl_val)
         
         # Fila inferior con badge o subtítulo
-        fila_inferior = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=22)
+        fila_inferior = BoxLayout(orientation="horizontal", spacing=d(6), size_hint_y=None, height=d(26))
         if texto_badge:
             self.badge = BadgeEstado(texto=texto_badge, tipo_badge="primario" if es_positivo else "advertencia")
             fila_inferior.add_widget(self.badge)
@@ -420,10 +431,13 @@ class TarjetaMetrica(TarjetaBase):
         if subtitulo:
             self.lbl_sub = Label(
                 text=subtitulo,
-                font_size="12sp",
+                font_size="11sp",
                 color=tema.texto_atenuado,
                 size_hint_x=1,
-                halign="left"
+                halign="left",
+                valign="middle",
+                shorten=True,
+                shorten_from="right"
             )
             self.lbl_sub.bind(size=self.lbl_sub.setter('text_size'))
             fila_inferior.add_widget(self.lbl_sub)
@@ -447,7 +461,7 @@ class BarraProgreso(Widget):
     color_relleno = ListProperty([0.086, 0.686, 0.38, 1])
     
     def __init__(self, progreso=0, color_relleno=None, **kwargs):
-        super().__init__(size_hint_y=None, height=8, **kwargs)
+        super().__init__(size_hint_y=None, height=d(8), **kwargs)
         self.progreso = progreso
         if color_relleno:
             self.color_relleno = color_relleno
@@ -458,26 +472,29 @@ class BarraProgreso(Widget):
         self.canvas.clear()
         with self.canvas:
             Color(*tema.fondo_sutil)
-            RoundedRectangle(pos=self.pos, size=self.size, radius=[4])
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[d(4)])
             
             porc = min(max(self.progreso, 0), 100)
             ancho_relleno = (porc / 100.0) * self.width
             if ancho_relleno > 0:
                 Color(*self.color_relleno)
-                RoundedRectangle(pos=self.pos, size=(ancho_relleno, self.height), radius=[4])
+                RoundedRectangle(pos=self.pos, size=(ancho_relleno, self.height), radius=[d(4)])
 
 class TarjetaPresupuestoCategoria(TarjetaBase):
     """Tarjeta individual de límite por categoría con barra de progreso."""
     def __init__(self, nombre_categoria="", gastado=0.0, limite=0.0, porcentaje=0, estado="", color=None, **kwargs):
-        super().__init__(orientation="vertical", padding=[16, 16, 16, 16], spacing=10, **kwargs)
+        super().__init__(orientation="vertical", padding=dpad(16, 14, 16, 14), spacing=d(10), **kwargs)
         
-        fila_sup = BoxLayout(orientation="horizontal", size_hint_y=None, height=28)
+        fila_sup = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(28))
         self.lbl_cat = Label(
             text=f"[b]{nombre_categoria}[/b]",
             markup=True,
-            font_size="15sp",
+            font_size="14sp",
             color=tema.texto_principal,
-            halign="left"
+            halign="left",
+            valign="middle",
+            shorten=True,
+            shorten_from="right"
         )
         self.lbl_cat.bind(size=self.lbl_cat.setter('text_size'))
         fila_sup.add_widget(self.lbl_cat)
@@ -495,16 +512,17 @@ class TarjetaPresupuestoCategoria(TarjetaBase):
         self.lbl_montos = Label(
             text=f"[b]${gastado:,.2f}[/b] [color=#94A3B8]de ${limite:,.2f}[/color]",
             markup=True,
-            font_size="16sp",
+            font_size="15sp",
             color=tema.texto_principal,
             size_hint_y=None,
-            height=24,
-            halign="left"
+            height=d(24),
+            halign="left",
+            valign="middle"
         )
         self.lbl_montos.bind(size=self.lbl_montos.setter('text_size'))
         self.add_widget(self.lbl_montos)
         
-        fila_prog = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=None, height=18)
+        fila_prog = BoxLayout(orientation="horizontal", spacing=d(10), size_hint_y=None, height=d(20))
         color_barra = color if color else [0.086, 0.686, 0.38, 1]
         self.barra = BarraProgreso(progreso=porcentaje, color_relleno=color_barra, size_hint_x=0.82)
         fila_prog.add_widget(self.barra)
@@ -530,7 +548,7 @@ class TarjetaPresupuestoCategoria(TarjetaBase):
 
 class BotonPrimario(Button):
     """Botón azul SaaS principal o contorneado con retroalimentación táctil."""
-    radio = ListProperty([8, 8, 8, 8])
+    radio = ListProperty([d(8), d(8), d(8), d(8)])
     es_contorno = BooleanProperty(False)
     
     def __init__(self, **kwargs):
@@ -569,8 +587,9 @@ class BotonPrimario(Button):
 class InsigniaIcono(Label):
     """Icono de Material Design sobre un cuadro redondeado, para adornar consejos y secciones."""
     def __init__(self, nombre_icono, tam=40, relleno=False, **kwargs):
-        super().__init__(text=glifo(nombre_icono), font_name="Icons", font_size=tam * 0.52,
-                         size_hint=(None, None), size=(tam, tam), **kwargs)
+        tam_px = d(tam)
+        super().__init__(text=glifo(nombre_icono), font_name="Icons", font_size=f"{tam * 0.52}sp",
+                         size_hint=(None, None), size=(tam_px, tam_px), **kwargs)
         self.relleno = relleno
         self.bind(pos=self._dibujar, size=self._dibujar)
         tema.enlazar_modo(self._dibujar)

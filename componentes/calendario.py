@@ -10,6 +10,7 @@ if _dir_raiz not in sys.path:
 
 import calendar
 from datetime import date
+from kivy.core.window import Window
 from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -20,35 +21,38 @@ from kivy.uix.widget import Widget
 from tema import tema
 from iconos import glifo
 from utilidades import MESES
+from responsivo import d, dpad
 
 DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 
 
 class ModalCalendario(ModalView):
     def __init__(self, fecha=None, al_elegir=None, **kwargs):
-        super().__init__(size_hint=(None, None), size=(340, 410), auto_dismiss=True, background_color=[0, 0, 0, 0.55], **kwargs)
+        ancho = min(d(340), max(d(280), Window.width - d(24)))
+        alto = min(d(410), max(d(340), Window.height - d(24)))
+        super().__init__(size_hint=(None, None), size=(ancho, alto), auto_dismiss=True, background_color=[0, 0, 0, 0.55], **kwargs)
         self._sel = fecha or date.today()
         self._mes = (self._sel.year, self._sel.month)
         self._al_elegir = al_elegir
-        tarjeta = BoxLayout(orientation="vertical", padding=[20, 18, 20, 18], spacing=10)
+        tarjeta = BoxLayout(orientation="vertical", padding=dpad(20, 18, 20, 18), spacing=d(10))
         tarjeta.bind(pos=self._fondo, size=self._fondo)
 
-        enc = BoxLayout(orientation="horizontal", size_hint_y=None, height=36, spacing=6)
+        enc = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(36), spacing=d(6))
         enc.add_widget(self._flecha("chevron-left", -1))
         self.lbl_mes = Label(text="", font_size="15sp", bold=True, color=tema.texto_principal)
         enc.add_widget(self.lbl_mes)
         enc.add_widget(self._flecha("chevron-right", 1))
         tarjeta.add_widget(enc)
 
-        semana = GridLayout(cols=7, size_hint_y=None, height=22)
-        for d in DIAS:
-            semana.add_widget(Label(text=d, font_size="11sp", bold=True, color=tema.texto_atenuado))
+        semana = GridLayout(cols=7, size_hint_y=None, height=d(22))
+        for dia_lbl in DIAS:
+            semana.add_widget(Label(text=dia_lbl, font_size="11sp", bold=True, color=tema.texto_atenuado))
         tarjeta.add_widget(semana)
 
-        self.grid = GridLayout(cols=7, spacing=4)
+        self.grid = GridLayout(cols=7, spacing=d(4))
         tarjeta.add_widget(self.grid)
 
-        pie = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=None, height=38)
+        pie = BoxLayout(orientation="horizontal", spacing=d(10), size_hint_y=None, height=d(38))
         btn_hoy = Button(text="Hoy", font_size="13sp", bold=True, color=tema.primario, background_color=[0, 0, 0, 0])
         btn_hoy.bind(on_release=lambda *a: self._elegir(date.today()))
         btn_cancelar = Button(text="Cancelar", font_size="13sp", bold=True, color=tema.texto_secundario, background_color=[0, 0, 0, 0])
@@ -63,10 +67,10 @@ class ModalCalendario(ModalView):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.fondo_tarjeta)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[16])
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(16)])
 
     def _flecha(self, icono, delta):
-        b = Button(text=glifo(icono), font_name="Icons", font_size="22sp", color=tema.texto_secundario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=36)
+        b = Button(text=glifo(icono), font_name="Icons", font_size="22sp", color=tema.texto_secundario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=d(36))
         b.bind(on_release=lambda *a: self._cambiar_mes(delta))
         return b
 

@@ -19,6 +19,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from tema import tema
 from iconos import glifo
+from responsivo import d, dpad
 
 _ESTILOS = {
     "ok": ("check-circle-outline", lambda: tema.exito),
@@ -30,27 +31,28 @@ _ACTIVOS = []
 
 class Aviso(BoxLayout):
     def __init__(self, texto, tipo="ok", **kwargs):
-        super().__init__(orientation="horizontal", size_hint=(None, None), height=44, padding=[14, 0, 18, 0], spacing=10, **kwargs)
+        super().__init__(orientation="horizontal", size_hint=(None, None), height=d(46), padding=dpad(14, 0, 18, 0), spacing=d(10), **kwargs)
         icono, color = _ESTILOS.get(tipo, _ESTILOS["ok"])
-        self.ico = Label(text=glifo(icono), font_name="Icons", font_size="20sp", color=color(), size_hint=(None, 1), width=24)
+        self.ico = Label(text=glifo(icono), font_name="Icons", font_size="20sp", color=color(), size_hint=(None, 1), width=d(24))
         self.lbl = Label(text=texto, font_size="13sp", color=[1, 1, 1, 1], size_hint=(None, 1), halign="left", valign="middle", shorten=True, shorten_from="right")
         self.lbl.texture_update()
-        self.lbl.width = min(max(self.lbl.texture_size[0], 40), 480)
+        max_texto = max(d(120), Window.width - d(90))
+        self.lbl.width = min(max(self.lbl.texture_size[0], d(40)), min(d(480), max_texto))
         self.lbl.bind(size=self.lbl.setter("text_size"))
         self.add_widget(self.ico)
         self.add_widget(self.lbl)
-        self.width = 14 + 24 + 10 + self.lbl.width + 18
+        self.width = d(14) + d(24) + d(10) + self.lbl.width + d(18)
         self.bind(pos=self._dibujar, size=self._dibujar)
 
     def _dibujar(self, *args):
         self.canvas.before.clear()
         with self.canvas.before:
             Color(0.09, 0.13, 0.20, 0.97)
-            RoundedRectangle(pos=self.pos, size=self.size, radius=[12])
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[d(12)])
 
     def reubicar(self, indice):
         self.x = (Window.width - self.width) / 2
-        self.y = 32 + indice * 52
+        self.y = d(32) + indice * d(54)
 
 
 def _reubicar_todos(*args):

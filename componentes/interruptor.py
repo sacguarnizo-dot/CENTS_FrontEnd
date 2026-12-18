@@ -17,6 +17,7 @@ from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.widget import Widget
 from tema import tema
 from efectos import aplicar_efecto_boton
+from responsivo import d
 
 
 class Interruptor(ButtonBehavior, Widget):
@@ -24,7 +25,7 @@ class Interruptor(ButtonBehavior, Widget):
     posicion = NumericProperty(0.0)  # 0 = apagado, 1 = encendido (se anima)
 
     def __init__(self, activo=False, al_cambiar=None, **kwargs):
-        super().__init__(size_hint=(None, None), size=(46, 26), **kwargs)
+        super().__init__(size_hint=(None, None), size=(d(46), d(26)), **kwargs)
         self.al_cambiar = al_cambiar
         self.activo = activo
         self.posicion = 1.0 if activo else 0.0
@@ -52,10 +53,11 @@ class Interruptor(ButtonBehavior, Widget):
         color = [apagado[i] + (tema.primario[i] - apagado[i]) * t for i in range(4)]
         if self.disabled:
             color[3] *= 0.45
-        d = self.height - 6
+        pad = d(3)
+        diam = max(d(8), self.height - 2 * pad)
         self.canvas.before.clear()
         with self.canvas.before:
             Color(*color)
             RoundedRectangle(pos=self.pos, size=self.size, radius=[self.height / 2])
             Color(1, 1, 1, 0.6 if self.disabled else 1)
-            Ellipse(pos=(self.x + 3 + (self.width - 6 - d) * t, self.y + 3), size=(d, d))
+            Ellipse(pos=(self.x + pad + (self.width - 2 * pad - diam) * t, self.y + pad), size=(diam, diam))

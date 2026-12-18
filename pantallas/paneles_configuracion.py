@@ -11,6 +11,7 @@ from tema import tema
 from estado_app import estado
 from componentes.tarjetas import TarjetaBase, InsigniaIcono
 from componentes.interruptor import Interruptor
+from responsivo import d, dpad
 
 _ROLES = {
     "principal": lambda: tema.texto_principal,
@@ -32,16 +33,18 @@ def _parrafo(texto, tam="12sp", rol="secundario", bold=False):
 class FilaOpcion(BoxLayout):
     """Una opción: icono, título, descripción y un control a la derecha (interruptor o botón)."""
     def __init__(self, titulo, descripcion, control, icono=None, ultimo=False, **kwargs):
-        super().__init__(orientation="horizontal", spacing=14, size_hint_y=None, height=66, padding=[0, 8, 0, 8], **kwargs)
+        super().__init__(orientation="horizontal", spacing=d(12), size_hint_y=None, padding=dpad(0, 10, 0, 10), **kwargs)
+        self.bind(minimum_height=self.setter("height"))
         self.ultimo = ultimo
         self.control = control
         if icono:
             self.add_widget(InsigniaIcono(icono, tam=38, pos_hint={"center_y": 0.5}))
-        col = BoxLayout(orientation="vertical", spacing=2)
-        self.lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, halign="left", valign="bottom")
-        self.lbl_d = Label(text=descripcion, font_size="11sp", color=tema.texto_secundario, halign="left", valign="top")
-        self.lbl_t.bind(size=self.lbl_t.setter("text_size"))
-        self.lbl_d.bind(size=self.lbl_d.setter("text_size"))
+        col = BoxLayout(orientation="vertical", spacing=d(3), size_hint_y=None)
+        col.bind(minimum_height=col.setter("height"))
+        self.lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, halign="left", valign="top", size_hint_y=None)
+        self.lbl_t.bind(width=lambda w, v: setattr(w, "text_size", (v, None)), texture_size=lambda w, ts: setattr(w, "height", max(d(18), ts[1])))
+        self.lbl_d = Label(text=descripcion, font_size="11sp", color=tema.texto_secundario, halign="left", valign="top", size_hint_y=None, line_height=1.15)
+        self.lbl_d.bind(width=lambda w, v: setattr(w, "text_size", (v, None)), texture_size=lambda w, ts: setattr(w, "height", max(d(16), ts[1])))
         col.add_widget(self.lbl_t)
         col.add_widget(self.lbl_d)
         self.add_widget(col)
@@ -66,20 +69,21 @@ class FilaOpcion(BoxLayout):
 
 class _PanelBase(BoxLayout):
     def __init__(self, **kwargs):
-        super().__init__(orientation="vertical", spacing=18, size_hint_y=None, **kwargs)
+        super().__init__(orientation="vertical", spacing=d(16), size_hint_y=None, **kwargs)
         self.bind(minimum_height=self.setter("height"))
         self._cabeceras = []
         self._filas = []
         self._parrafos = []
 
     def _tarjeta(self, titulo, subtitulo):
-        tarjeta = TarjetaBase(orientation="vertical", padding=[24, 20, 24, 14], spacing=8, size_hint_y=None)
+        tarjeta = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 14), spacing=d(8), size_hint_y=None)
         tarjeta.bind(minimum_height=tarjeta.setter("height"))
-        enc = BoxLayout(orientation="vertical", spacing=2, size_hint_y=None, height=44)
-        lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left")
-        lbl_s = Label(text=subtitulo, font_size="12sp", color=tema.texto_atenuado, halign="left")
-        lbl_t.bind(size=lbl_t.setter("text_size"))
-        lbl_s.bind(size=lbl_s.setter("text_size"))
+        enc = BoxLayout(orientation="vertical", spacing=d(2), size_hint_y=None)
+        enc.bind(minimum_height=enc.setter("height"))
+        lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left", valign="top", size_hint_y=None)
+        lbl_s = Label(text=subtitulo, font_size="12sp", color=tema.texto_atenuado, halign="left", valign="top", size_hint_y=None)
+        lbl_t.bind(width=lambda w, v: setattr(w, "text_size", (v, None)), texture_size=lambda w, ts: setattr(w, "height", max(d(22), ts[1])))
+        lbl_s.bind(width=lambda w, v: setattr(w, "text_size", (v, None)), texture_size=lambda w, ts: setattr(w, "height", max(d(18), ts[1])))
         enc.add_widget(lbl_t)
         enc.add_widget(lbl_s)
         tarjeta.add_widget(enc)

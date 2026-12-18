@@ -20,25 +20,27 @@ from kivy.uix.label import Label
 from tema import tema
 from iconos import icono
 from componentes.tarjetas import BotonPildora
+from responsivo import d, dpad
 
 BOTONES_VISIBLES = 3
 
 
 class FilaPaginacion(BoxLayout):
     def __init__(self, unidad="movimientos", tamano=10, al_cambiar=None, tam_boton=32, alto=36, padding=None, **kwargs):
-        super().__init__(orientation="horizontal", size_hint_y=None, height=alto, padding=padding or [8, 8, 8, 0], **kwargs)
+        pad = [d(v) for v in (padding or [8, 8, 8, 0])]
+        super().__init__(orientation="horizontal", size_hint_y=None, height=d(alto), padding=pad, **kwargs)
         self.unidad = unidad
         self.tamano = tamano
         self.al_cambiar = al_cambiar
-        self.tam_boton = tam_boton
+        self.tam_boton = d(tam_boton)
         self.total = 0
         self.pagina = 1
 
-        self.lbl = Label(text="", font_size="12sp", color=tema.texto_atenuado, halign="left")
+        self.lbl = Label(text="", font_size="12sp", color=tema.texto_atenuado, halign="left", valign="middle")
         self.lbl.bind(size=self.lbl.setter("text_size"))
         self.add_widget(self.lbl)
 
-        self.caja = BoxLayout(orientation="horizontal", spacing=6, size_hint=(None, 1))
+        self.caja = BoxLayout(orientation="horizontal", spacing=d(6), size_hint=(None, 1))
         self.caja.bind(minimum_width=self.caja.setter("width"))
         self.add_widget(self.caja)
         self.actualizar(0, 1)
@@ -61,7 +63,7 @@ class FilaPaginacion(BoxLayout):
 
     def _crear_boton(self, texto, activo=False, destino=None):
         b = BotonPildora(texto=texto, activo=activo, markup=True, size_hint=(None, None), size=(self.tam_boton, self.tam_boton))
-        b.efecto_radio = 6
+        b.efecto_radio = d(6)
         b.bind(on_release=lambda *a, d=destino: self.ir_a(d))
         return b
 

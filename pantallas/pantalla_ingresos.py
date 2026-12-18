@@ -5,6 +5,7 @@ paginación real y tabla de transacciones con edición de cada ingreso.
 """
 
 import math
+from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
@@ -23,6 +24,7 @@ from componentes.modales_edicion import ModalEditarIngreso
 from componentes.acciones import crear_acciones
 from componentes.dialogos import ModalConfirmar
 from componentes.avisos import mostrar_aviso
+from responsivo import TablaResponsiva, d, dpad, es_movil_ancho, enlazar_responsivo
 
 TAMANO_PAGINA = 7
 ETIQUETA_MES = "Este mes"
@@ -41,16 +43,17 @@ class VistaIngresos(ScrollView):
         estado.bind(ingresos=self.refrescar_tabla, total_ingresado=self._actualizar_kpis, ingreso_mes_actual=self._actualizar_kpis, cargando=self.refrescar_tabla)
         
     def _construir_ui(self):
-        contenedor = BoxLayout(
+        self.contenedor = contenedor = BoxLayout(
             orientation="vertical",
-            spacing=20,
-            padding=[24, 20, 24, 24],
+            spacing=d(18),
+            padding=dpad(20, 18, 20, 20),
             size_hint_y=None
         )
         contenedor.bind(minimum_height=contenedor.setter('height'))
         
         # 1. Tres tarjetas métricas KPI
-        fila_kpi = GridLayout(cols=3, spacing=16, size_hint_y=None, height=115)
+        self.fila_kpi = GridLayout(cols=3, spacing=d(14), size_hint_y=None, row_default_height=d(112), row_force_default=True)
+        self.fila_kpi.bind(minimum_height=self.fila_kpi.setter('height'))
         
         self.tarjeta1 = TarjetaMetrica(
             titulo="Total Ingresado",
@@ -70,26 +73,29 @@ class VistaIngresos(ScrollView):
             es_positivo=True
         )
         
-        fila_kpi.add_widget(self.tarjeta1)
-        fila_kpi.add_widget(self.tarjeta2)
-        fila_kpi.add_widget(self.tarjeta3)
-        contenedor.add_widget(fila_kpi)
+        self.fila_kpi.add_widget(self.tarjeta1)
+        self.fila_kpi.add_widget(self.tarjeta2)
+        self.fila_kpi.add_widget(self.tarjeta3)
+        contenedor.add_widget(self.fila_kpi)
         
         # 2. Tarjeta Principal: Todas las transacciones de Ingresos
-        self.tarjeta = TarjetaBase(orientation="vertical", padding=[20, 20, 20, 20], spacing=16, size_hint_y=None)
+        self.tarjeta = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(14), size_hint_y=None)
         self.tarjeta.bind(minimum_height=self.tarjeta.setter('height'))
         
-        self.lbl_t = Label(text="[b]Todas las transacciones de Ingresos[/b]", markup=True, font_size="16sp", color=tema.texto_principal, size_hint_y=None, height=28, halign="left")
+        self.lbl_t = Label(text="[b]Todas las transacciones de Ingresos[/b]", markup=True, font_size="16sp", color=tema.texto_principal, size_hint_y=None, height=d(28), halign="left")
         self.lbl_t.bind(size=self.lbl_t.setter('text_size'))
         self.tarjeta.add_widget(self.lbl_t)
         
         # Fila de filtros
-        filtros = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=None, height=38)
-        
-        self.in_buscar = EntradaTexto(text="", hint_text="Buscar ingreso o descripción...", size_hint_x=0.45)
+        self.filtros_wrap = BoxLayout(orientation="vertical", spacing=d(8), size_hint_y=None)
+        self.filtros_wrap.bind(minimum_height=self.filtros_wrap.setter('height'))
+
+        self.in_buscar = EntradaTexto(text="", hint_text="Buscar ingreso o descripción...", size_hint_x=1)
         self.in_buscar.bind(text=self._al_buscar)
-        filtros.add_widget(self.in_buscar)
-        
+
+        scroll_chips = ScrollView(size_hint_y=None, height=d(40), do_scroll_x=True, do_scroll_y=False, bar_width=0)
+        fila_chips = BoxLayout(orientation="horizontal", spacing=d(8), size_hint=(None, 1))
+        fila_chips.bind(minimum_width=fila_chips.setter('width'))
         self.btn_mes = self._crear_boton_filtro()
         self.btn_cat = self._crear_boton_filtro()
         self.btn_met = self._crear_boton_filtro()
@@ -98,20 +104,24 @@ class VistaIngresos(ScrollView):
         self.btn_met.bind(on_release=lambda *a: self._abrir_menu_metodo())
         self.botones_filtros = [self.btn_mes, self.btn_cat, self.btn_met]
         for bf in self.botones_filtros:
-            filtros.add_widget(bf)
+            fila_chips.add_widget(bf)
         self._actualizar_botones_filtros()
         
-        self.btn_limpiar = Button(text="Limpiar filtros", font_size="12sp", color=tema.texto_atenuado, background_color=[0,0,0,0], size_hint=(None, 1), width=90)
+        self.btn_limpiar = Button(text="Limpiar filtros", font_size="12sp", color=tema.texto_atenuado, background_color=[0,0,0,0], size_hint=(None, 1), width=d(96))
         self.btn_limpiar.bind(on_release=lambda *a: self._limpiar_filtros())
-        filtros.add_widget(self.btn_limpiar)
+        fila_chips.add_widget(self.btn_limpiar)
+        scroll_chips.add_widget(fila_chips)
+
+        self.filtros_wrap.add_widget(self.in_buscar)
+        self.filtros_wrap.add_widget(scroll_chips)
+        self.tarjeta.add_widget(self.filtros_wrap)
         
-        self.tarjeta.add_widget(filtros)
-        
+        tabla_wrap = TablaResponsiva(ancho_minimo=680)
         # Encabezado de Columnas
-        self.enc = BoxLayout(orientation="horizontal", size_hint_y=None, height=36, padding=[12, 0, 12, 0])
+        self.enc = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(36), padding=dpad(12, 0, 12, 0))
         with self.enc.canvas.before:
             Color(*tema.fondo_sutil)
-            RoundedRectangle(pos=self.enc.pos, size=self.enc.size, radius=[6])
+            RoundedRectangle(pos=self.enc.pos, size=self.enc.size, radius=[d(6)])
         self.enc.bind(pos=lambda w, *a: self._redibujar_enc(w), size=lambda w, *a: self._redibujar_enc(w))
         
         self.celdas_enc = [
@@ -124,20 +134,28 @@ class VistaIngresos(ScrollView):
         ]
         for c in self.celdas_enc:
             self.enc.add_widget(c)
-        self.tarjeta.add_widget(self.enc)
+        tabla_wrap.contenido.add_widget(self.enc)
         
         # Paginación (se crea antes de cargar las filas porque estas la actualizan)
         self.paginacion = FilaPaginacion(unidad="ingresos", tamano=TAMANO_PAGINA, al_cambiar=self._al_cambiar_pagina, tam_boton=28, alto=36, padding=[8, 8, 8, 0])
         
         # Contenedor de Filas
-        self.caja_filas = BoxLayout(orientation="vertical", spacing=2, size_hint_y=None)
+        self.caja_filas = BoxLayout(orientation="vertical", spacing=d(2), size_hint_y=None)
         self.caja_filas.bind(minimum_height=self.caja_filas.setter('height'))
         self._cargar_filas()
-        self.tarjeta.add_widget(self.caja_filas)
+        tabla_wrap.contenido.add_widget(self.caja_filas)
+        self.tarjeta.add_widget(tabla_wrap)
         
         self.tarjeta.add_widget(self.paginacion)
         contenedor.add_widget(self.tarjeta)
         self.add_widget(contenedor)
+        enlazar_responsivo(self, self._adaptar_ancho)
+        self._adaptar_ancho()
+
+    def _adaptar_ancho(self):
+        w = Window.width
+        self.fila_kpi.cols = 1 if w < d(620) else 3
+        self.contenedor.padding = dpad(12, 12, 12, 16) if es_movil_ancho() else dpad(24, 20, 24, 24)
         
     def _crear_celda_enc(self, texto, size_hint_x=0.2, alineacion="left"):
         lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_x=size_hint_x, halign=alineacion)
@@ -146,29 +164,28 @@ class VistaIngresos(ScrollView):
         return lbl
         
     def _crear_boton_filtro(self):
-        b = Button(text="", markup=True, font_size="12sp", color=tema.texto_secundario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=115)
+        b = Button(text="", markup=True, font_size="12sp", color=tema.texto_secundario, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=d(115))
         b.filtro_activo = False
         b.bind(pos=lambda w, *a: self._redibujar_btn_filtro(w), size=lambda w, *a: self._redibujar_btn_filtro(w))
         return b
-        
+
     def _redibujar_btn_filtro(self, w):
         w.canvas.before.clear()
         with w.canvas.before:
             if getattr(w, "filtro_activo", False):
                 Color(*tema.fondo_resaltado)
-                RoundedRectangle(pos=w.pos, size=w.size, radius=[8])
+                RoundedRectangle(pos=w.pos, size=w.size, radius=[d(8)])
                 Color(*tema.primario)
             else:
                 Color(*tema.borde)
-            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 8), width=1)
-            
+            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1)
+
     def _redibujar_enc(self, w):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.fondo_sutil)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[6])
-            
-    # ------------------------------------------------------------------ filtros
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(6)])
+
     def _actualizar_botones_filtros(self):
         """Pone en cada botón el filtro elegido (o su nombre por defecto) y lo resalta si está activo."""
         estados = [
@@ -182,7 +199,7 @@ class VistaIngresos(ScrollView):
             b.bold = activo
             b.color = tema.primario if activo else tema.texto_secundario
             b.texture_update()
-            b.width = max(115, b.texture_size[0] + 34)
+            b.width = max(d(115), b.texture_size[0] + d(34))
             self._redibujar_btn_filtro(b)
             
     def _opciones_unicas(self, base, campo):
@@ -256,29 +273,29 @@ class VistaIngresos(ScrollView):
             self.caja_filas.add_widget(vacio)
         
         for item in visibles:
-            fila = BoxLayout(orientation="horizontal", size_hint_y=None, height=44, padding=[12, 0, 12, 0])
+            fila = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(44), padding=dpad(12, 0, 12, 0))
             with fila.canvas.before:
                 Color(*tema.borde_claro)
                 Line(points=[fila.x, fila.y, fila.x + fila.width, fila.y], width=1)
             fila.bind(pos=lambda w, *a: self._redibujar_linea_fila(w), size=lambda w, *a: self._redibujar_linea_fila(w))
             
-            lbl_fecha = Label(text=item['fecha'], font_size="12sp", color=tema.texto_atenuado, size_hint_x=0.15, halign="left")
+            lbl_fecha = Label(text=item['fecha'], font_size="12sp", color=tema.texto_atenuado, size_hint_x=0.15, halign="left", valign="middle")
             lbl_fecha.bind(size=lbl_fecha.setter('text_size'))
             fila.add_widget(lbl_fecha)
             
-            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.32, halign="left")
+            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.32, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_desc.bind(size=lbl_desc.setter('text_size'))
             fila.add_widget(lbl_desc)
             
-            lbl_cat = Label(text=item['categoria'], font_size="13sp", color=tema.texto_secundario, size_hint_x=0.18, halign="left")
+            lbl_cat = Label(text=item['categoria'], font_size="13sp", color=tema.texto_secundario, size_hint_x=0.18, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_cat.bind(size=lbl_cat.setter('text_size'))
             fila.add_widget(lbl_cat)
             
-            lbl_met = Label(text=item['metodo'], font_size="12sp", color=tema.texto_secundario, size_hint_x=0.15, halign="left")
+            lbl_met = Label(text=item['metodo'], font_size="12sp", color=tema.texto_secundario, size_hint_x=0.15, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_met.bind(size=lbl_met.setter('text_size'))
             fila.add_widget(lbl_met)
             
-            lbl_monto = Label(text=f"[b]$ {item['monto']:,.2f}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.12, halign="right")
+            lbl_monto = Label(text=f"[b]$ {item['monto']:,.2f}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.12, halign="right", valign="middle")
             lbl_monto.bind(size=lbl_monto.setter('text_size'))
             fila.add_widget(lbl_monto)
             

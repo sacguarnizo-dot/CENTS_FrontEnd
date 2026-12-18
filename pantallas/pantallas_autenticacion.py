@@ -5,6 +5,7 @@ CENTS - Pantallas de Autenticación
 - PantallaRecuperarContrasena ("Recuperar contraseña")
 """
 
+from kivy.core.window import Window
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
@@ -20,6 +21,7 @@ from servicios import auth as servicio_auth
 from servicios.tareas import ejecutar_async
 from servicios.sincronizador import activar_datos
 from componentes.avisos import mostrar_aviso
+from responsivo import d, dpad, es_movil_ancho, enlazar_responsivo
 
 _CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -61,8 +63,8 @@ class BannerMarca(BoxLayout):
         super().__init__(
             orientation="vertical",
             size_hint=(0.42, 1),
-            padding=[44, 48, 44, 48],
-            spacing=20,
+            padding=dpad(40, 44, 40, 44),
+            spacing=d(18),
             **kwargs
         )
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
@@ -76,28 +78,28 @@ class BannerMarca(BoxLayout):
             
             # Círculos decorativos financieros
             Color(0.18, 0.40, 0.95, 0.35)
-            Ellipse(pos=(self.x - 60, self.y - 60), size=(self.width * 1.3, self.width * 1.3))
+            Ellipse(pos=(self.x - d(60), self.y - d(60)), size=(self.width * 1.3, self.width * 1.3))
             
             Color(0.24, 0.48, 1.0, 0.25)
-            Ellipse(pos=(self.x + 40, self.y + 30), size=(self.width * 0.9, self.width * 0.9))
+            Ellipse(pos=(self.x + d(40), self.y + d(30)), size=(self.width * 0.9, self.width * 0.9))
             
             Color(0.30, 0.55, 1.0, 0.18)
-            Ellipse(pos=(self.x - 20, self.y + self.height * 0.4), size=(self.width * 0.8, self.width * 0.8))
+            Ellipse(pos=(self.x - d(20), self.y + self.height * 0.4), size=(self.width * 0.8, self.width * 0.8))
             
     def _construir_ui(self):
         # 1. Logotipo
-        caja_logo = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=None, height=44)
+        caja_logo = BoxLayout(orientation="horizontal", spacing=d(10), size_hint_y=None, height=d(44))
         
-        insignia = Widget(size_hint=(None, None), size=(36, 36), pos_hint={"center_y": 0.5})
+        insignia = Widget(size_hint=(None, None), size=(d(36), d(36)), pos_hint={"center_y": 0.5})
         with insignia.canvas:
             Color(1, 1, 1, 0.22)
-            RoundedRectangle(pos=insignia.pos, size=insignia.size, radius=[10])
+            RoundedRectangle(pos=insignia.pos, size=insignia.size, radius=[d(10)])
         insignia.bind(pos=lambda w, *a: self._redibujar_insignia(w))
         
-        lbl_c = Label(text="[b]C[/b]", markup=True, font_size="20sp", color=[1, 1, 1, 1], size_hint=(None, None), size=(36, 36), pos_hint={"center_y": 0.5})
+        lbl_c = Label(text="[b]C[/b]", markup=True, font_size="20sp", color=[1, 1, 1, 1], size_hint=(None, None), size=(d(36), d(36)), pos_hint={"center_y": 0.5})
         
         from kivy.uix.floatlayout import FloatLayout
-        icono_fl = FloatLayout(size_hint=(None, None), size=(36, 36))
+        icono_fl = FloatLayout(size_hint=(None, None), size=(d(36), d(36)))
         icono_fl.add_widget(insignia)
         icono_fl.add_widget(lbl_c)
         caja_logo.add_widget(icono_fl)
@@ -113,11 +115,11 @@ class BannerMarca(BoxLayout):
         lbl_tit = Label(
             text="[b]Tus finanzas,\nmás claras y bajo control.[/b]",
             markup=True,
-            font_size="32sp",
+            font_size="30sp",
             line_height=1.2,
             color=[1, 1, 1, 1],
             size_hint_y=None,
-            height=110,
+            height=d(110),
             halign="left"
         )
         lbl_tit.bind(size=lbl_tit.setter('text_size'))
@@ -130,7 +132,7 @@ class BannerMarca(BoxLayout):
             line_height=1.3,
             color=[0.90, 0.94, 1.0, 0.88],
             size_hint_y=None,
-            height=60,
+            height=d(60),
             halign="left"
         )
         lbl_sub.bind(size=lbl_sub.setter('text_size'))
@@ -142,7 +144,48 @@ class BannerMarca(BoxLayout):
         w.canvas.clear()
         with w.canvas:
             Color(1, 1, 1, 0.22)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[10])
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(10)])
+
+
+def _crear_encabezado_movil():
+    """Cabecera compacta CENTS visible en pantallas estrechas cuando el banner lateral se oculta."""
+    barra = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(54), padding=dpad(18, 8, 18, 8), spacing=d(10))
+
+    def _fondo(w, *a):
+        w.canvas.before.clear()
+        with w.canvas.before:
+            Color(0.114, 0.306, 0.847, 1)
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(12)])
+
+    barra.bind(pos=_fondo, size=_fondo)
+    lbl = Label(text="[b]CENTS[/b] · Finanzas bajo control", markup=True, font_size="16sp", color=[1, 1, 1, 1], halign="left", valign="middle")
+    lbl.bind(size=lbl.setter("text_size"))
+    barra.add_widget(lbl)
+    return barra
+
+
+def _enlazar_diseno_auth(raiz, banner, panel_der, encabezado_movil, scroll_der=None):
+    """Muestra banner lateral en escritorio y diseño compacto 100% ancho en móvil."""
+    def _actualizar(*args):
+        movil = es_movil_ancho()
+        if movil:
+            if banner.parent is raiz:
+                raiz.remove_widget(banner)
+            if encabezado_movil.parent is not panel_der:
+                panel_der.add_widget(encabezado_movil, index=len(panel_der.children))
+            panel_der.size_hint_x = 1
+            panel_der.padding = dpad(22, 18, 22, 18)
+            panel_der.spacing = d(12)
+        else:
+            if encabezado_movil.parent is panel_der:
+                panel_der.remove_widget(encabezado_movil)
+            if banner.parent is not raiz:
+                raiz.add_widget(banner, index=len(raiz.children))
+            panel_der.size_hint_x = 0.58
+            panel_der.padding = dpad(56, 36, 56, 36)
+            panel_der.spacing = d(16)
+    enlazar_responsivo(raiz, _actualizar)
+    _actualizar()
 
 class PantallaLogin(Screen):
     def __init__(self, **kwargs):
@@ -151,13 +194,14 @@ class PantallaLogin(Screen):
         
     def _construir_ui(self):
         raiz = BoxLayout(orientation="horizontal")
-        raiz.add_widget(BannerMarca())
+        banner = BannerMarca()
+        raiz.add_widget(banner)
         
         panel_der = BoxLayout(
             orientation="vertical",
             size_hint=(0.58, 1),
-            padding=[64, 48, 64, 48],
-            spacing=16
+            padding=dpad(56, 36, 56, 36),
+            spacing=d(14)
         )
         with panel_der.canvas.before:
             Color(*tema.fondo_tarjeta)
@@ -165,19 +209,23 @@ class PantallaLogin(Screen):
         panel_der.bind(pos=lambda w, *a: self._redibujar_der(w), size=lambda w, *a: self._redibujar_der(w))
         tema.bind(modo=lambda *a: self._redibujar_der(panel_der))
         
-        panel_der.add_widget(Widget(size_hint_y=0.12))
+        encabezado_movil = _crear_encabezado_movil()
+
+        scroll = ScrollView(size_hint=(1, 1), do_scroll_x=False)
+        contenido = BoxLayout(orientation="vertical", spacing=d(16), size_hint_y=None, padding=dpad(0, 12, 0, 12))
+        contenido.bind(minimum_height=contenido.setter('height'))
         
-        encabezado = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
+        encabezado = BoxLayout(orientation="vertical", spacing=d(6), size_hint_y=None)
         encabezado.bind(minimum_height=encabezado.setter('height'))
-        lbl_t = Label(text="[b]Bienvenido de nuevo[/b]", markup=True, font_size="26sp", color=tema.texto_principal, size_hint_y=None, height=36, halign="left", valign="middle")
+        lbl_t = Label(text="[b]Bienvenido de nuevo[/b]", markup=True, font_size="25sp", color=tema.texto_principal, size_hint_y=None, height=d(36), halign="left", valign="middle")
         lbl_t.bind(size=lbl_t.setter('text_size'))
-        lbl_sub = Label(text="Ingresa a tu cuenta para continuar.", font_size="14sp", color=tema.texto_secundario, size_hint_y=None, height=22, halign="left", valign="middle")
+        lbl_sub = Label(text="Ingresa a tu cuenta para continuar.", font_size="14sp", color=tema.texto_secundario, size_hint_y=None, height=d(22), halign="left", valign="middle")
         lbl_sub.bind(size=lbl_sub.setter('text_size'))
         encabezado.add_widget(lbl_t)
         encabezado.add_widget(lbl_sub)
-        panel_der.add_widget(encabezado)
+        contenido.add_widget(encabezado)
         
-        formulario = BoxLayout(orientation="vertical", spacing=12, size_hint_y=None)
+        formulario = BoxLayout(orientation="vertical", spacing=d(12), size_hint_y=None)
         formulario.bind(minimum_height=formulario.setter('height'))
         
         formulario.add_widget(self._crear_etiqueta("CORREO ELECTRÓNICO"))
@@ -189,7 +237,7 @@ class PantallaLogin(Screen):
         self.in_clave.bind(on_text_validate=lambda *a: self.iniciar_sesion())
         formulario.add_widget(self.in_clave)
         
-        btn_iniciar = self.btn_iniciar = BotonPrimario(text="Iniciar sesión", size_hint_y=None, height=44)
+        btn_iniciar = self.btn_iniciar = BotonPrimario(text="Iniciar sesión", size_hint_y=None, height=d(46))
         btn_iniciar.bind(on_release=lambda *a: self.iniciar_sesion())
         formulario.add_widget(btn_iniciar)
         
@@ -199,13 +247,13 @@ class PantallaLogin(Screen):
             color=tema.primario,
             background_color=[0, 0, 0, 0],
             size_hint_y=None,
-            height=28
+            height=d(32)
         )
         btn_olvido.bind(on_release=lambda *a: self.ir_a("recuperar_contrasena"))
         formulario.add_widget(btn_olvido)
-        panel_der.add_widget(formulario)
+        contenido.add_widget(formulario)
         
-        pie = BoxLayout(orientation="horizontal", spacing=6, size_hint=(None, None), height=36, pos_hint={"center_x": 0.5})
+        pie = BoxLayout(orientation="horizontal", spacing=d(6), size_hint=(None, None), height=d(36), pos_hint={"center_x": 0.5})
         pie.bind(minimum_width=pie.setter('width'))
         lbl_no_cuenta = Label(text="¿Todavía no tienes una cuenta?", font_size="13sp", color=tema.texto_secundario, size_hint=(None, 1))
         lbl_no_cuenta.bind(texture_size=lambda *a: setattr(lbl_no_cuenta, 'width', lbl_no_cuenta.texture_size[0]))
@@ -223,14 +271,16 @@ class PantallaLogin(Screen):
         
         pie.add_widget(lbl_no_cuenta)
         pie.add_widget(btn_registro)
-        panel_der.add_widget(pie)
+        contenido.add_widget(pie)
         
-        panel_der.add_widget(Widget(size_hint_y=0.2))
+        scroll.add_widget(contenido)
+        panel_der.add_widget(scroll)
         raiz.add_widget(panel_der)
         self.add_widget(raiz)
+        _enlazar_diseno_auth(raiz, banner, panel_der, encabezado_movil)
         
     def _crear_etiqueta(self, texto):
-        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=18, halign="left")
+        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
         lbl.bind(size=lbl.setter('text_size'))
         return lbl
         
@@ -268,13 +318,14 @@ class PantallaRegistro(Screen):
         
     def _construir_ui(self):
         raiz = BoxLayout(orientation="horizontal")
-        raiz.add_widget(BannerMarca())
+        banner = BannerMarca()
+        raiz.add_widget(banner)
         
         panel_der = BoxLayout(
             orientation="vertical",
             size_hint=(0.58, 1),
-            padding=[64, 32, 64, 32],
-            spacing=12
+            padding=dpad(56, 28, 56, 28),
+            spacing=d(12)
         )
         with panel_der.canvas.before:
             Color(*tema.fondo_tarjeta)
@@ -282,19 +333,21 @@ class PantallaRegistro(Screen):
         panel_der.bind(pos=lambda w, *a: self._redibujar_der(w), size=lambda w, *a: self._redibujar_der(w))
         tema.bind(modo=lambda *a: self._redibujar_der(panel_der))
         
-        encabezado = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
+        encabezado_movil = _crear_encabezado_movil()
+        
+        desplazable = ScrollView(size_hint=(1, 1), do_scroll_x=False)
+        formulario = BoxLayout(orientation="vertical", spacing=d(10), size_hint_y=None, padding=dpad(0, 6, 0, 12))
+        formulario.bind(minimum_height=formulario.setter('height'))
+        
+        encabezado = BoxLayout(orientation="vertical", spacing=d(4), size_hint_y=None)
         encabezado.bind(minimum_height=encabezado.setter('height'))
-        lbl_t = Label(text="[b]Crear una cuenta[/b]", markup=True, font_size="26sp", color=tema.texto_principal, size_hint_y=None, height=36, halign="left", valign="middle")
+        lbl_t = Label(text="[b]Crear una cuenta[/b]", markup=True, font_size="25sp", color=tema.texto_principal, size_hint_y=None, height=d(36), halign="left", valign="middle")
         lbl_t.bind(size=lbl_t.setter('text_size'))
-        lbl_sub = Label(text="Regístrate para comenzar a organizar tu dinero.", font_size="13sp", color=tema.texto_secundario, size_hint_y=None, height=20, halign="left", valign="middle")
+        lbl_sub = Label(text="Regístrate para comenzar a organizar tu dinero.", font_size="13sp", color=tema.texto_secundario, size_hint_y=None, height=d(20), halign="left", valign="middle")
         lbl_sub.bind(size=lbl_sub.setter('text_size'))
         encabezado.add_widget(lbl_t)
         encabezado.add_widget(lbl_sub)
-        panel_der.add_widget(encabezado)
-        
-        desplazable = ScrollView(size_hint=(1, 1), do_scroll_x=False)
-        formulario = BoxLayout(orientation="vertical", spacing=10, size_hint_y=None)
-        formulario.bind(minimum_height=formulario.setter('height'))
+        formulario.add_widget(encabezado)
         
         # Nombre
         formulario.add_widget(self._crear_etiqueta("NOMBRE COMPLETO"))
@@ -318,19 +371,19 @@ class PantallaRegistro(Screen):
         formulario.add_widget(self.in_clave2)
         
         # Checkbox términos
-        fila_chk = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=28)
-        self.chk = CheckBox(active=False, size_hint=(None, None), size=(24, 24), color=tema.primario)
-        lbl_term = Label(text="Acepto los términos y condiciones", font_size="12sp", color=tema.texto_secundario, halign="left")
+        fila_chk = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(32))
+        self.chk = CheckBox(active=False, size_hint=(None, None), size=(d(26), d(26)), color=tema.primario, pos_hint={"center_y": 0.5})
+        lbl_term = Label(text="Acepto los términos y condiciones", font_size="12sp", color=tema.texto_secundario, halign="left", valign="middle")
         lbl_term.bind(size=lbl_term.setter('text_size'))
         fila_chk.add_widget(self.chk)
         fila_chk.add_widget(lbl_term)
         formulario.add_widget(fila_chk)
         
-        btn_crear = self.btn_crear = BotonPrimario(text="Crear cuenta", size_hint_y=None, height=44)
+        btn_crear = self.btn_crear = BotonPrimario(text="Crear cuenta", size_hint_y=None, height=d(46))
         btn_crear.bind(on_release=lambda *a: self.registrar())
         formulario.add_widget(btn_crear)
         
-        pie = BoxLayout(orientation="horizontal", spacing=6, size_hint=(None, None), height=36, pos_hint={"center_x": 0.5})
+        pie = BoxLayout(orientation="horizontal", spacing=d(6), size_hint=(None, None), height=d(36), pos_hint={"center_x": 0.5})
         pie.bind(minimum_width=pie.setter('width'))
         lbl_tiene = Label(text="¿Ya tienes una cuenta?", font_size="13sp", color=tema.texto_secundario, size_hint=(None, 1))
         lbl_tiene.bind(texture_size=lambda *a: setattr(lbl_tiene, 'width', lbl_tiene.texture_size[0]))
@@ -354,9 +407,10 @@ class PantallaRegistro(Screen):
         panel_der.add_widget(desplazable)
         raiz.add_widget(panel_der)
         self.add_widget(raiz)
+        _enlazar_diseno_auth(raiz, banner, panel_der, encabezado_movil)
         
     def _crear_etiqueta(self, texto):
-        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=18, halign="left")
+        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
         lbl.bind(size=lbl.setter('text_size'))
         return lbl
         
@@ -409,13 +463,14 @@ class PantallaRecuperarContrasena(Screen):
         
     def _construir_ui(self):
         raiz = BoxLayout(orientation="horizontal")
-        raiz.add_widget(BannerMarca())
+        banner = BannerMarca()
+        raiz.add_widget(banner)
         
         panel_der = BoxLayout(
             orientation="vertical",
             size_hint=(0.58, 1),
-            padding=[64, 48, 64, 48],
-            spacing=16
+            padding=dpad(56, 36, 56, 36),
+            spacing=d(14)
         )
         with panel_der.canvas.before:
             Color(*tema.fondo_tarjeta)
@@ -423,46 +478,50 @@ class PantallaRecuperarContrasena(Screen):
         panel_der.bind(pos=lambda w, *a: self._redibujar_der(w), size=lambda w, *a: self._redibujar_der(w))
         tema.bind(modo=lambda *a: self._redibujar_der(panel_der))
         
-        panel_der.add_widget(Widget(size_hint_y=0.15))
+        encabezado_movil = _crear_encabezado_movil()
+        
+        scroll = ScrollView(size_hint=(1, 1), do_scroll_x=False)
+        contenido = BoxLayout(orientation="vertical", spacing=d(14), size_hint_y=None, padding=dpad(0, 14, 0, 14))
+        contenido.bind(minimum_height=contenido.setter('height'))
         
         # Icono sobre
-        caja_icono = Widget(size_hint=(None, None), size=(48, 48), pos_hint={"center_x": 0.5})
+        caja_icono = Widget(size_hint=(None, None), size=(d(48), d(48)), pos_hint={"center_x": 0.5})
         with caja_icono.canvas:
             Color(0.937, 0.965, 1.0, 1)
-            RoundedRectangle(pos=caja_icono.pos, size=caja_icono.size, radius=[24])
-        lbl_env = Label(text=glifo("email-outline"), font_name="Icons", font_size="22sp", color=tema.primario, size_hint=(None, None), size=(48, 48), pos_hint={"center_x": 0.5})
+            RoundedRectangle(pos=caja_icono.pos, size=caja_icono.size, radius=[d(24)])
+        lbl_env = Label(text=glifo("email-outline"), font_name="Icons", font_size="22sp", color=tema.primario, size_hint=(None, None), size=(d(48), d(48)), pos_hint={"center_x": 0.5})
         
         from kivy.uix.floatlayout import FloatLayout
-        env_fl = FloatLayout(size_hint=(None, None), size=(48, 48), pos_hint={"center_x": 0.5})
+        env_fl = FloatLayout(size_hint=(None, None), size=(d(48), d(48)), pos_hint={"center_x": 0.5})
         env_fl.add_widget(caja_icono)
         env_fl.add_widget(lbl_env)
-        panel_der.add_widget(env_fl)
+        contenido.add_widget(env_fl)
         
-        encabezado = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
+        encabezado = BoxLayout(orientation="vertical", spacing=d(6), size_hint_y=None)
         encabezado.bind(minimum_height=encabezado.setter('height'))
-        lbl_t = Label(text="[b]Recuperar contraseña[/b]", markup=True, font_size="24sp", color=tema.texto_principal, size_hint_y=None, height=34, halign="center", valign="middle")
+        lbl_t = Label(text="[b]Recuperar contraseña[/b]", markup=True, font_size="23sp", color=tema.texto_principal, size_hint_y=None, height=d(34), halign="center", valign="middle")
         lbl_t.bind(size=lbl_t.setter('text_size'))
-        lbl_sub = Label(text="Te enviaremos un enlace para restablecer tu acceso.", font_size="13sp", color=tema.texto_secundario, size_hint_y=None, height=22, halign="center", valign="middle")
+        lbl_sub = Label(text="Te enviaremos un enlace para restablecer tu acceso.", font_size="13sp", color=tema.texto_secundario, size_hint_y=None, height=d(24), halign="center", valign="middle")
         lbl_sub.bind(size=lbl_sub.setter('text_size'))
         encabezado.add_widget(lbl_t)
         encabezado.add_widget(lbl_sub)
-        panel_der.add_widget(encabezado)
+        contenido.add_widget(encabezado)
         
-        formulario = BoxLayout(orientation="vertical", spacing=14, size_hint_y=None)
+        formulario = BoxLayout(orientation="vertical", spacing=d(12), size_hint_y=None)
         formulario.bind(minimum_height=formulario.setter('height'))
         
         formulario.add_widget(self._crear_etiqueta("CORREO ELECTRÓNICO"))
         self.in_correo = EntradaTexto(hint_text="nombre@gmail.com")
         formulario.add_widget(self.in_correo)
         
-        btn_enviar = self.btn_enviar = BotonPrimario(text="Enviar enlace de recuperación", size_hint_y=None, height=44)
+        btn_enviar = self.btn_enviar = BotonPrimario(text="Enviar enlace de recuperación", size_hint_y=None, height=d(46))
         btn_enviar.bind(on_release=lambda *a: self.enviar())
         formulario.add_widget(btn_enviar)
         
-        lbl_nota = Label(text="Revisa también tu carpeta de correo no deseado.", font_size="12sp", color=tema.texto_atenuado, halign="center")
+        lbl_nota = Label(text="Revisa también tu carpeta de correo no deseado.", font_size="12sp", color=tema.texto_atenuado, size_hint_y=None, height=d(22), halign="center")
         lbl_nota.bind(size=lbl_nota.setter('text_size'))
         formulario.add_widget(lbl_nota)
-        panel_der.add_widget(formulario)
+        contenido.add_widget(formulario)
         
         btn_volver = Button(
             text=con_icono("Volver a iniciar sesión", "arrow-left"),
@@ -472,17 +531,19 @@ class PantallaRecuperarContrasena(Screen):
             color=tema.primario,
             background_color=[0, 0, 0, 0],
             size_hint_y=None,
-            height=36
+            height=d(38)
         )
         btn_volver.bind(on_release=lambda *a: self.ir_a("login"))
-        panel_der.add_widget(btn_volver)
+        contenido.add_widget(btn_volver)
         
-        panel_der.add_widget(Widget(size_hint_y=0.25))
+        scroll.add_widget(contenido)
+        panel_der.add_widget(scroll)
         raiz.add_widget(panel_der)
         self.add_widget(raiz)
+        _enlazar_diseno_auth(raiz, banner, panel_der, encabezado_movil)
         
     def _crear_etiqueta(self, texto):
-        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=18, halign="left")
+        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
         lbl.bind(size=lbl.setter('text_size'))
         return lbl
         

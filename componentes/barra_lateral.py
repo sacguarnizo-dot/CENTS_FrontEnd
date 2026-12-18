@@ -17,6 +17,7 @@ from iconos import con_icono
 from efectos import aplicar_efecto_boton
 from estado_app import estado
 from componentes.tarjetas import AvatarCircular
+from responsivo import d, dpad
 
 class BotonElementoMenu(ButtonBehavior, BoxLayout):
     activo = BooleanProperty(False)
@@ -26,9 +27,9 @@ class BotonElementoMenu(ButtonBehavior, BoxLayout):
         super().__init__(
             orientation="horizontal",
             size_hint_y=None,
-            height=44,
-            padding=[12, 6, 12, 6],
-            spacing=12,
+            height=d(46),
+            padding=dpad(12, 6, 12, 6),
+            spacing=d(12),
             **kwargs
         )
         self.contenido_texto = texto
@@ -41,7 +42,7 @@ class BotonElementoMenu(ButtonBehavior, BoxLayout):
             font_name="Icons",
             font_size="18sp",
             size_hint=(None, 1),
-            width=26,
+            width=d(26),
             halign="center",
             valign="middle"
         )
@@ -60,7 +61,7 @@ class BotonElementoMenu(ButtonBehavior, BoxLayout):
         self.add_widget(self.lbl)
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo, state=self._actualizar_fondo, activo=self._actualizar_fondo)
-        aplicar_efecto_boton(self, radio=8)
+        aplicar_efecto_boton(self, radio=d(8))
         tema.enlazar_modo(self._actualizar_fondo)
         self._actualizar_fondo()
         
@@ -69,19 +70,19 @@ class BotonElementoMenu(ButtonBehavior, BoxLayout):
         with self.canvas.before:
             if self.activo:
                 Color(*tema.fondo_resaltado)
-                RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+                RoundedRectangle(pos=self.pos, size=self.size, radius=[d(8)])
                 Color(*tema.primario)
-                RoundedRectangle(pos=(self.x, self.y + 6), size=(4, self.height - 12), radius=[2])
+                RoundedRectangle(pos=(self.x, self.y + d(6)), size=(d(4), self.height - d(12)), radius=[d(2)])
                 self.ico.color = tema.primario
                 self.lbl.color = tema.primario
                 self.lbl.bold = True
             else:
                 if self.state == 'down':
                     Color(*tema.fondo_sutil)
-                    RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+                    RoundedRectangle(pos=self.pos, size=self.size, radius=[d(8)])
                 else:
                     Color(0, 0, 0, 0)
-                    RoundedRectangle(pos=self.pos, size=self.size, radius=[8])
+                    RoundedRectangle(pos=self.pos, size=self.size, radius=[d(8)])
                 self.ico.color = tema.texto_secundario
                 self.lbl.color = tema.texto_secundario
                 self.lbl.bold = False
@@ -91,13 +92,13 @@ class MenuLateral(BoxLayout):
     al_navegar = ObjectProperty(None)
     al_mostrar_consejos = ObjectProperty(None)
     
-    def __init__(self, **kwargs):
+    def __init__(self, ancho=250, **kwargs):
         super().__init__(
             orientation="vertical",
             size_hint=(None, 1),
-            width=250,
-            padding=[16, 20, 16, 20],
-            spacing=16,
+            width=d(ancho),
+            padding=dpad(16, 20, 16, 20),
+            spacing=d(14),
             **kwargs
         )
         self.botones_menu = {}
@@ -115,7 +116,7 @@ class MenuLateral(BoxLayout):
             
     def _construir_ui(self):
         # 1. Logotipo: [C] CENTS
-        caja_logo = BoxLayout(orientation="horizontal", spacing=12, size_hint_y=None, height=44)
+        caja_logo = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None, height=d(44))
         
         self.logo_avatar = AvatarCircular(
             texto="C",
@@ -144,8 +145,9 @@ class MenuLateral(BoxLayout):
             bold=True,
             color=tema.texto_atenuado,
             size_hint_y=None,
-            height=26,
-            halign="left"
+            height=d(26),
+            halign="left",
+            valign="middle"
         )
         self.lbl_sec.bind(size=self.lbl_sec.setter('text_size'))
         self.add_widget(self.lbl_sec)
@@ -160,7 +162,7 @@ class MenuLateral(BoxLayout):
             ("Configuración", "cog-outline", "configuracion"),
         ]
         
-        contenedor_nav = BoxLayout(orientation="vertical", spacing=4, size_hint_y=None)
+        contenedor_nav = BoxLayout(orientation="vertical", spacing=d(4), size_hint_y=None)
         contenedor_nav.bind(minimum_height=contenedor_nav.setter('height'))
         
         for texto, clave_ico, destino in elementos:
@@ -178,27 +180,29 @@ class MenuLateral(BoxLayout):
         self.tarjeta_consejo = BoxLayout(
             orientation="vertical",
             size_hint_y=None,
-            height=142,
-            padding=[14, 12, 14, 12],
-            spacing=6
+            padding=dpad(14, 12, 14, 12),
+            spacing=d(6)
         )
+        self.tarjeta_consejo.bind(minimum_height=self.tarjeta_consejo.setter('height'))
         self.tarjeta_consejo.bind(pos=lambda w, *a: self._redibujar_tarjeta_consejo(w), size=lambda w, *a: self._redibujar_tarjeta_consejo(w))
         
-        fila_tit_c = BoxLayout(orientation="horizontal", spacing=6, size_hint_y=None, height=22)
+        fila_tit_c = BoxLayout(orientation="horizontal", spacing=d(6), size_hint_y=None, height=d(24))
         self.ico_consejo = Label(
             text=md_icons.get("lightbulb-on-outline", "💡"),
             font_name="Icons",
             font_size="16sp",
             color=tema.primario,
             size_hint=(None, 1),
-            width=20
+            width=d(22),
+            valign="middle"
         )
         self.tit_consejo = Label(
             text="[b]Consejo del día[/b]",
             markup=True,
             font_size="13sp",
             color=tema.primario,
-            halign="left"
+            halign="left",
+            valign="middle"
         )
         self.tit_consejo.bind(size=self.tit_consejo.setter('text_size'))
         fila_tit_c.add_widget(self.ico_consejo)
@@ -210,9 +214,11 @@ class MenuLateral(BoxLayout):
             font_size="11sp",
             color=tema.texto_secundario,
             halign="left",
-            valign="top"
+            valign="top",
+            size_hint_y=None
         )
-        self.txt_consejo.bind(size=self.txt_consejo.setter('text_size'))
+        self.txt_consejo.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)))
+        self.txt_consejo.bind(texture_size=lambda w, ts: setattr(w, 'height', max(d(32), ts[1] + d(4))))
         self.tarjeta_consejo.add_widget(self.txt_consejo)
         
         self.btn_ver_consejos = Button(
@@ -225,9 +231,9 @@ class MenuLateral(BoxLayout):
             background_down="",
             background_color=[0, 0, 0, 0],
             size_hint=(None, None),
-            size=(128, 28)
+            size=(d(134), d(32))
         )
-        self.btn_ver_consejos.efecto_radio = 14
+        self.btn_ver_consejos.efecto_radio = d(14)
         self.btn_ver_consejos.bind(on_release=lambda *a: self.mostrar_consejos())
         self.tarjeta_consejo.add_widget(self.btn_ver_consejos)
         

@@ -4,12 +4,15 @@ Integra la barra lateral fija (MenuLateral), la barra superior dinámica (BarraS
 y el conmutador de pantallas y modales.
 """
 
+from kivy.core.window import Window
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.modalview import ModalView
 from kivy.graphics import Color, Rectangle
 from tema import tema
 from estado_app import estado
 from iconos import con_icono
+from responsivo import d, es_movil_ancho, enlazar_responsivo
 import i18n
 import sesion
 from servicios import auth as servicio_auth
@@ -40,11 +43,19 @@ class PantallaPortalPrincipal(Screen):
         self.raiz.bind(pos=lambda w, *a: self._redibujar_raiz(w), size=lambda w, *a: self._redibujar_raiz(w))
         tema.enlazar_modo(self.al_cambiar_modo_global)
         
-        # 1. Barra Lateral Izquierda
+        # 1. Barra Lateral Izquierda (fija en escritorio, menú deslizable en móvil)
         self.barra_lateral = MenuLateral()
-        self.barra_lateral.al_navegar = self.navegar_a
-        self.barra_lateral.al_mostrar_consejos = self.mostrar_dialogo_consejos
-        self.raiz.add_widget(self.barra_lateral)
+        self.barra_lateral.al_navegar = self._navegar_desde_menu
+        self.barra_lateral.al_mostrar_consejos = self._abrir_consejos_desde_menu
+        self._cajon_movil = ModalView(
+            size_hint=(None, 1),
+            width=min(d(265), max(d(230), Window.width * 0.80)),
+            pos_hint={"x": 0, "y": 0},
+            background_color=[0, 0, 0, 0.45],
+            background="",
+            auto_dismiss=True,
+        )
+        self._modo_movil = None
         
         # 2. Panel Derecho (Barra Superior + Contenido)
         panel_derecho = BoxLayout(orientation="vertical")
@@ -52,6 +63,7 @@ class PantallaPortalPrincipal(Screen):
         self.barra_superior = BarraSuperior()
         self.barra_superior.al_click_accion = self.manejar_accion_superior
         self.barra_superior.al_click_perfil = lambda: self.navegar_a("perfil")
+        self.barra_superior.al_click_menu = self.abrir_menu_movil
         panel_derecho.add_widget(self.barra_superior)
         
         # Contenedor de la vista activa
@@ -60,6 +72,8 @@ class PantallaPortalPrincipal(Screen):
         
         self.raiz.add_widget(panel_derecho)
         self.add_widget(self.raiz)
+        enlazar_responsivo(self.raiz, self._adaptar_menu_lateral)
+        self._adaptar_menu_lateral()
         
         # Instanciar todas las vistas
         self._origen_clave = "perfil"  # a dónde volver después de cambiar la contraseña
@@ -93,6 +107,45 @@ class PantallaPortalPrincipal(Screen):
         with w.canvas.before:
             Color(*tema.fondo_app)
             Rectangle(pos=w.pos, size=w.size)
+
+    def _adaptar_menu_lateral(self):
+        movil = es_movil_ancho()
+        if movil:
+            self._cajon_movil.width = min(d(268), max(d(220), Window.width * 0.80))
+        if self._modo_movil == movil:
+            return
+        self._modo_movil = movil
+        if movil:
+            if self.barra_lateral.parent is self.raiz:
+                self.raiz.remove_widget(self.barra_lateral)
+            self.barra_lateral.size_hint_x = 1
+            if self.barra_lateral.parent is not self._cajon_movil:
+                self._cajon_movil.clear_widgets()
+                self._cajon_movil.add_widget(self.barra_lateral)
+        else:
+            if self._cajon_movil.parent is not None:
+                self._cajon_movil.dismiss()
+            if self.barra_lateral.parent is self._cajon_movil:
+                self._cajon_movil.remove_widget(self.barra_lateral)
+            self.barra_lateral.size_hint_x = None
+            self.barra_lateral.width = d(250)
+            if self.barra_lateral.parent is not self.raiz:
+                self.raiz.add_widget(self.barra_lateral, index=len(self.raiz.children))
+
+    def abrir_menu_movil(self):
+        if es_movil_ancho():
+            self._adaptar_menu_lateral()
+            self._cajon_movil.open()
+
+    def _navegar_desde_menu(self, nombre_vista):
+        if es_movil_ancho() and self._cajon_movil.parent is not None:
+            self._cajon_movil.dismiss()
+        self.navegar_a(nombre_vista)
+
+    def _abrir_consejos_desde_menu(self):
+        if es_movil_ancho() and self._cajon_movil.parent is not None:
+            self._cajon_movil.dismiss()
+        self.mostrar_dialogo_consejos()
             
     def al_cambiar_modo_global(self, *args):
         self._redibujar_raiz(self.raiz)

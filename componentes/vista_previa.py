@@ -18,6 +18,7 @@ from PIL import Image as PilImage, ImageOps
 from tema import tema
 from componentes.tarjetas import BotonPrimario
 from componentes.avisos import mostrar_aviso
+from responsivo import d, dpad
 
 EXT_IMAGEN = (".png", ".jpg", ".jpeg")
 
@@ -37,16 +38,16 @@ def _imagen_normalizada(ruta):
 
 class ModalVistaPrevia(ModalView):
     def __init__(self, ruta, **kwargs):
-        ancho, alto = min(720, Window.width - 80), min(560, Window.height - 60)
+        ancho, alto = min(d(720), Window.width - d(32)), min(d(560), Window.height - d(32))
         super().__init__(size_hint=(None, None), size=(ancho, alto), auto_dismiss=True, background_color=[0, 0, 0, 0.6], **kwargs)
-        tarjeta = BoxLayout(orientation="vertical", padding=[24, 20, 24, 20], spacing=12)
+        tarjeta = BoxLayout(orientation="vertical", padding=dpad(20, 18, 20, 18), spacing=d(12))
         tarjeta.bind(pos=self._fondo, size=self._fondo)
         lbl = Label(text=f"[b]{os.path.basename(ruta).replace('[', '(').replace(']', ')')}[/b]", markup=True, font_size="14sp",
-                    color=tema.texto_principal, size_hint_y=None, height=24, halign="left", shorten=True, shorten_from="right")
+                    color=tema.texto_principal, size_hint_y=None, height=d(24), halign="left", shorten=True, shorten_from="right")
         lbl.bind(size=lbl.setter("text_size"))
         tarjeta.add_widget(lbl)
         tarjeta.add_widget(_imagen_normalizada(ruta))
-        cerrar = BotonPrimario(text="Cerrar", size_hint_y=None, height=42)
+        cerrar = BotonPrimario(text="Cerrar", size_hint_y=None, height=d(44))
         cerrar.bind(on_release=lambda *a: self.dismiss())
         tarjeta.add_widget(cerrar)
         self.add_widget(tarjeta)
@@ -55,7 +56,7 @@ class ModalVistaPrevia(ModalView):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.fondo_tarjeta)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[16])
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(16)])
 
 
 def ver_comprobante(ruta):

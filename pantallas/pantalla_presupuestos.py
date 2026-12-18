@@ -4,6 +4,7 @@ Tarjetas de límites por categoría con porcentajes y barras de progreso.
 "Tus categorías" funciona como filtro de las tarjetas y permite crear categorías nuevas.
 """
 
+from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
@@ -19,6 +20,7 @@ from componentes.dialogos import ModalConfirmar
 from componentes.avisos import mostrar_aviso
 from kivy.uix.widget import Widget
 from componentes.modales_edicion import ModalNuevaCategoria, ModalEditarLimites
+from responsivo import d, dpad, es_movil_ancho, es_pantalla_chica, enlazar_responsivo
 
 
 class ContenedorFlujo(BoxLayout):
@@ -59,45 +61,47 @@ class VistaPresupuestos(ScrollView):
         estado.bind(presupuestos=self.refrescar_grid, categorias=self.refrescar_chips, presupuesto_total=self._actualizar_kpis, total_gastado=self._actualizar_kpis)
         
     def _construir_ui(self):
-        contenedor = BoxLayout(
+        self.contenedor = contenedor = BoxLayout(
             orientation="vertical",
-            spacing=20,
-            padding=[24, 20, 24, 24],
+            spacing=d(18),
+            padding=dpad(20, 18, 20, 20),
             size_hint_y=None
         )
         contenedor.bind(minimum_height=contenedor.setter('height'))
         
         # 1. Fila de acciones superiores
-        fila_acciones = BoxLayout(orientation="horizontal", size_hint_y=None, height=38)
-        self.lbl_sub = Label(text="Controla cuánto puedes gastar en cada área.", font_size="13sp", color=tema.texto_secundario, halign="left")
+        self.fila_acciones = BoxLayout(orientation="horizontal", spacing=d(10), size_hint_y=None)
+        self.fila_acciones.bind(minimum_height=self.fila_acciones.setter('height'))
+        self.lbl_sub = Label(text="Controla cuánto puedes gastar en cada área.", font_size="12sp", color=tema.texto_secundario, size_hint_y=None, height=d(34), halign="left", valign="middle")
         self.lbl_sub.bind(size=self.lbl_sub.setter('text_size'))
-        fila_acciones.add_widget(self.lbl_sub)
+        self.fila_acciones.add_widget(self.lbl_sub)
         
-        caja_btn = BoxLayout(orientation="horizontal", spacing=10, size_hint=(None, 1))
+        caja_btn = BoxLayout(orientation="horizontal", spacing=d(10), size_hint=(None, None), height=d(38))
         caja_btn.bind(minimum_width=caja_btn.setter('width'))
         
-        self.btn_editar = Button(text="Editar límites", font_size="12sp", color=tema.texto_principal, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=110)
+        self.btn_editar = Button(text="Editar límites", font_size="12sp", color=tema.texto_principal, background_color=[0, 0, 0, 0], size_hint=(None, 1), width=d(110))
         with self.btn_editar.canvas.before:
             Color(*tema.borde)
-            Line(rounded_rectangle=(self.btn_editar.x, self.btn_editar.y, self.btn_editar.width, self.btn_editar.height, 8), width=1)
+            Line(rounded_rectangle=(self.btn_editar.x, self.btn_editar.y, self.btn_editar.width, self.btn_editar.height, d(8)), width=1)
         self.btn_editar.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w))
         self.btn_editar.bind(on_release=lambda *a: self.abrir_modal_editar_limites())
         caja_btn.add_widget(self.btn_editar)
         
-        self.btn_nuevo = Button(text=con_icono("Nuevo presupuesto", "plus-circle-outline"), markup=True, font_size="12sp", bold=True, color=[1, 1, 1, 1], background_color=[0, 0, 0, 0], size_hint=(None, 1), width=160)
+        self.btn_nuevo = Button(text=con_icono("Nuevo presupuesto", "plus-circle-outline"), markup=True, font_size="12sp", bold=True, color=[1, 1, 1, 1], background_color=[0, 0, 0, 0], size_hint=(None, 1), width=d(160))
         self.btn_nuevo.efecto_sobre_primario = True
         with self.btn_nuevo.canvas.before:
             Color(*tema.primario)
-            RoundedRectangle(pos=self.btn_nuevo.pos, size=self.btn_nuevo.size, radius=[8])
+            RoundedRectangle(pos=self.btn_nuevo.pos, size=self.btn_nuevo.size, radius=[d(8)])
         self.btn_nuevo.bind(pos=lambda w, *a: self._redibujar_btn_primario(w), size=lambda w, *a: self._redibujar_btn_primario(w))
         self.btn_nuevo.bind(on_release=lambda *a: self.abrir_modal_nuevo_presupuesto())
         caja_btn.add_widget(self.btn_nuevo)
         
-        fila_acciones.add_widget(caja_btn)
-        contenedor.add_widget(fila_acciones)
+        self.fila_acciones.add_widget(caja_btn)
+        contenedor.add_widget(self.fila_acciones)
         
         # 2. Tres Tarjetas de Resumen
-        fila_kpi = GridLayout(cols=3, spacing=16, size_hint_y=None, height=115)
+        self.fila_kpi = GridLayout(cols=3, spacing=d(14), size_hint_y=None, row_default_height=d(112), row_force_default=True)
+        self.fila_kpi.bind(minimum_height=self.fila_kpi.setter('height'))
         
         self.tarjeta_total = TarjetaMetrica(
             titulo="Presupuesto mensual total",
@@ -115,37 +119,47 @@ class VistaPresupuestos(ScrollView):
             valor=f"$ {estado.presupuesto_total - estado.total_gastado:,.2f}"
         )
         
-        fila_kpi.add_widget(self.tarjeta_total)
-        fila_kpi.add_widget(self.tarjeta_gastado)
-        fila_kpi.add_widget(self.tarjeta_disp)
-        contenedor.add_widget(fila_kpi)
+        self.fila_kpi.add_widget(self.tarjeta_total)
+        self.fila_kpi.add_widget(self.tarjeta_gastado)
+        self.fila_kpi.add_widget(self.tarjeta_disp)
+        contenedor.add_widget(self.fila_kpi)
         
         # 3. Sección: Límites por categoría
-        self.lbl_sec1 = Label(text="[b]Límites por categoría[/b]", markup=True, font_size="16sp", color=tema.texto_principal, size_hint_y=None, height=28, halign="left")
+        self.lbl_sec1 = Label(text="[b]Límites por categoría[/b]", markup=True, font_size="16sp", color=tema.texto_principal, size_hint_y=None, height=d(28), halign="left")
         self.lbl_sec1.bind(size=self.lbl_sec1.setter('text_size'))
         contenedor.add_widget(self.lbl_sec1)
         
-        self.cuadricula = GridLayout(cols=3, spacing=16, size_hint_y=None)
+        self.cuadricula = GridLayout(cols=3, spacing=d(14), size_hint_y=None)
         self.cuadricula.bind(minimum_height=self.cuadricula.setter('height'))
         self._cargar_cuadricula()
         contenedor.add_widget(self.cuadricula)
         
         # 4. Sección: Tus categorías
-        self.tarjeta_cat = TarjetaBase(orientation="vertical", padding=[20, 16, 20, 16], spacing=12, size_hint_y=None, height=120)
+        self.tarjeta_cat = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(12), size_hint_y=None)
         self.tarjeta_cat.bind(minimum_height=self.tarjeta_cat.setter('height'))
-        self.lbl_c_tit = Label(text="[b]Tus categorías[/b]", markup=True, font_size="15sp", color=tema.texto_principal, size_hint_y=None, height=20, halign="left")
+        self.lbl_c_tit = Label(text="[b]Tus categorías[/b]", markup=True, font_size="15sp", color=tema.texto_principal, size_hint_y=None, height=d(22), halign="left")
         self.lbl_c_tit.bind(size=self.lbl_c_tit.setter('text_size'))
-        self.lbl_c_sub = Label(text="Organiza tus gastos con categorías personalizadas.", font_size="12sp", color=tema.texto_atenuado, size_hint_y=None, height=18, halign="left")
+        self.lbl_c_sub = Label(text="Organiza tus gastos con categorías personalizadas.", font_size="12sp", color=tema.texto_atenuado, size_hint_y=None, height=d(20), halign="left")
         self.lbl_c_sub.bind(size=self.lbl_c_sub.setter('text_size'))
         self.tarjeta_cat.add_widget(self.lbl_c_tit)
         self.tarjeta_cat.add_widget(self.lbl_c_sub)
         
-        self.fila_chips = ContenedorFlujo(espaciado=8, alto_item=32)
+        self.fila_chips = ContenedorFlujo(espaciado=d(8), alto_item=d(34))
         self._cargar_chips()
         self.tarjeta_cat.add_widget(self.fila_chips)
         contenedor.add_widget(self.tarjeta_cat)
         
         self.add_widget(contenedor)
+        enlazar_responsivo(self, self._adaptar_ancho)
+        self._adaptar_ancho()
+
+    def _adaptar_ancho(self):
+        w = Window.width
+        chica = es_pantalla_chica()
+        self.fila_acciones.orientation = "vertical" if chica else "horizontal"
+        self.fila_kpi.cols = 1 if chica else 3
+        self.cuadricula.cols = 1 if chica else (2 if w < d(960) else 3)
+        self.contenedor.padding = dpad(12, 12, 12, 16) if es_movil_ancho() else dpad(24, 20, 24, 24)
         
     def _cargar_cuadricula(self):
         self.cuadricula.clear_widgets()
@@ -177,7 +191,7 @@ class VistaPresupuestos(ScrollView):
                 estado=p["estado"],
                 color=p["color"],
                 size_hint_y=None,
-                height=130
+                height=d(130)
             )
             self.cuadricula.add_widget(tarjeta)
             
@@ -209,19 +223,19 @@ class VistaPresupuestos(ScrollView):
         items = []
         for cat in estado.categorias:
             activo = self.categoria_filtro is not None and cat.lower() == self.categoria_filtro.lower()
-            chip = Button(text=cat, font_size="12sp", bold=activo, color=[1, 1, 1, 1] if activo else tema.texto_secundario, background_color=[0, 0, 0, 0], size_hint=(None, None), height=32)
+            chip = Button(text=cat, font_size="12sp", bold=activo, color=[1, 1, 1, 1] if activo else tema.texto_secundario, background_color=[0, 0, 0, 0], size_hint=(None, None), height=d(34))
             chip.activo_chip = activo
-            chip.efecto_radio = 16
+            chip.efecto_radio = d(16)
             chip.efecto_sobre_primario = activo
             chip.texture_update()
-            chip.width = chip.texture_size[0] + 28
+            chip.width = chip.texture_size[0] + d(28)
             chip.bind(pos=lambda w, *a: self._redibujar_chip(w), size=lambda w, *a: self._redibujar_chip(w))
             chip.bind(on_release=lambda w, c=cat: self._elegir_categoria(c))
             self._redibujar_chip(chip)
             items.append(chip)
             
-        self.btn_nueva_cat = Button(text=con_icono("Nueva categoría", "plus-circle-outline"), markup=True, font_size="12sp", bold=True, color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, None), height=32, width=140)
-        self.btn_nueva_cat.efecto_radio = 16
+        self.btn_nueva_cat = Button(text=con_icono("Nueva categoría", "plus-circle-outline"), markup=True, font_size="12sp", bold=True, color=tema.primario, background_color=[0, 0, 0, 0], size_hint=(None, None), height=d(34), width=d(145))
+        self.btn_nueva_cat.efecto_radio = d(16)
         self.btn_nueva_cat.bind(pos=lambda w, *a: self._redibujar_chip(w), size=lambda w, *a: self._redibujar_chip(w))
         self.btn_nueva_cat.bind(on_release=lambda *a: self.abrir_modal_nueva_categoria())
         self._redibujar_chip(self.btn_nueva_cat)
@@ -233,10 +247,10 @@ class VistaPresupuestos(ScrollView):
             self.tarjeta_cat.remove_widget(self._fila_acciones_cat)
             self._fila_acciones_cat = None
         if self.categoria_filtro is not None:
-            fila = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=None, height=32)
+            fila = BoxLayout(orientation="horizontal", spacing=d(10), size_hint_y=None, height=d(34))
             if estado.existe_presupuesto(self.categoria_filtro):
-                fila.add_widget(self._boton_accion_cat("Quitar presupuesto", "close-circle-outline", self._confirmar_quitar_presupuesto, 160))
-            fila.add_widget(self._boton_accion_cat("Eliminar categoría", "trash-can-outline", self._confirmar_eliminar_categoria, 160))
+                fila.add_widget(self._boton_accion_cat("Quitar presupuesto", "close-circle-outline", self._confirmar_quitar_presupuesto, d(160)))
+            fila.add_widget(self._boton_accion_cat("Eliminar categoría", "trash-can-outline", self._confirmar_eliminar_categoria, d(160)))
             fila.add_widget(Widget())
             self.tarjeta_cat.add_widget(fila)
             self._fila_acciones_cat = fila

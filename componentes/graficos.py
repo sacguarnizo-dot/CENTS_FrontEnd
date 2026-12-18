@@ -14,6 +14,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from tema import tema
+from responsivo import d, dpad, sp_int
 
 class WidgetGraficoDonut(Widget):
     """Dibuja el donut de categorías con trazos y proporciones exactas."""
@@ -55,11 +56,11 @@ class ContenedorGraficoDonut(BoxLayout):
     PALETA = [[0.145, 0.388, 0.922, 1], [0.22, 0.74, 0.97, 1], [0.50, 0.55, 0.97, 1]]
 
     def __init__(self, **kwargs):
-        super().__init__(orientation="horizontal", spacing=10, **kwargs)
+        super().__init__(orientation="horizontal", spacing=d(10), **kwargs)
         from kivy.uix.floatlayout import FloatLayout
-        caja_dona = FloatLayout(size_hint=(0.55, 1))
+        self.caja_dona = FloatLayout(size_hint=(0.55, 1))
         self.donut = WidgetGraficoDonut(size_hint=(1, 1), pos_hint={"center_x": 0.5, "center_y": 0.5})
-        caja_dona.add_widget(self.donut)
+        self.caja_dona.add_widget(self.donut)
         self.etiqueta_centro = Label(
             text="",
             markup=True,
@@ -69,9 +70,9 @@ class ContenedorGraficoDonut(BoxLayout):
             size_hint=(1, 1),
             pos_hint={"center_x": 0.5, "center_y": 0.5}
         )
-        caja_dona.add_widget(self.etiqueta_centro)
-        self.add_widget(caja_dona)
-        self.diseno_leyenda = BoxLayout(orientation="vertical", spacing=8, size_hint=(0.45, 1), padding=[0, 15, 10, 15])
+        self.caja_dona.add_widget(self.etiqueta_centro)
+        self.add_widget(self.caja_dona)
+        self.diseno_leyenda = BoxLayout(orientation="vertical", spacing=d(8), size_hint=(0.45, 1), padding=dpad(0, 12, 8, 12))
         self.filas_leyenda = []
         self.add_widget(self.diseno_leyenda)
         tema.enlazar_modo(self.actualizar_tema)
@@ -90,13 +91,13 @@ class ContenedorGraficoDonut(BoxLayout):
             col = self.PALETA[i] if i < 3 else ([0.65, 0.72, 0.82, 1] if tema.modo == 'claro' else [0.30, 0.38, 0.50, 1])
             fraccion = monto / suma if suma else 0
             segmentos.append((fraccion, col))
-            fila = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=None, height=24)
-            punto = Widget(size_hint=(None, None), size=(10, 10), pos_hint={"center_y": 0.5})
+            fila = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(24))
+            punto = Widget(size_hint=(None, None), size=(d(10), d(10)), pos_hint={"center_y": 0.5})
             punto.bind(pos=lambda w, *a, c=col: self._redibujar_punto(w, c))
             self._redibujar_punto(punto, col)
-            lbl_nom = Label(text=nombre, font_size="13sp", color=tema.texto_secundario, halign="left", size_hint_x=0.7)
+            lbl_nom = Label(text=nombre, font_size="12sp", color=tema.texto_secundario, halign="left", valign="middle", size_hint_x=0.72, shorten=True, shorten_from="right")
             lbl_nom.bind(size=lbl_nom.setter('text_size'))
-            lbl_pct = Label(text=f"{fraccion * 100:.0f}%", font_size="13sp", bold=True, color=tema.texto_principal, halign="right", size_hint_x=0.3)
+            lbl_pct = Label(text=f"{fraccion * 100:.0f}%", font_size="12sp", bold=True, color=tema.texto_principal, halign="right", valign="middle", size_hint_x=0.28)
             lbl_pct.bind(size=lbl_pct.setter('text_size'))
             fila.add_widget(punto)
             fila.add_widget(lbl_nom)
@@ -106,9 +107,9 @@ class ContenedorGraficoDonut(BoxLayout):
         self.donut.segmentos = segmentos
         self.donut.actualizar_canvas()
         if suma:
-            self.etiqueta_centro.text = f"[b][size=19]${total:,.0f}[/size][/b]\n[size=12]Total[/size]"
+            self.etiqueta_centro.text = f"[b][size={sp_int(17)}]${total:,.0f}[/size][/b]\n[size={sp_int(11)}]Total[/size]"
         else:
-            self.etiqueta_centro.text = "[size=12]Sin gastos este mes[/size]"
+            self.etiqueta_centro.text = f"[size={sp_int(11)}]Sin gastos\neste mes[/size]"
 
     def _redibujar_punto(self, w, col):
         w.canvas.clear()
@@ -143,11 +144,11 @@ class WidgetGraficoBarras(Widget):
             return
             
         with self.canvas:
-            relleno_inferior = 28
-            relleno_superior = 20
-            relleno_x = 24
-            alto_grafico = self.height - relleno_inferior - relleno_superior
-            ancho_grafico = self.width - relleno_x * 2
+            relleno_inferior = d(20)
+            relleno_superior = d(16)
+            relleno_x = d(20)
+            alto_grafico = max(d(10), self.height - relleno_inferior - relleno_superior)
+            ancho_grafico = max(d(10), self.width - relleno_x * 2)
             
             Color(*tema.borde_claro)
             for i in range(4):
@@ -156,7 +157,7 @@ class WidgetGraficoBarras(Widget):
                 
             n = len(self.meses)
             ancho_ranura = ancho_grafico / n
-            ancho_barra = min(ancho_ranura * 0.45, 34)
+            ancho_barra = min(ancho_ranura * 0.45, d(34))
             valor_max = max(max(self.valores) * 1.15, 1.0)
             
             for i, (m, val) in enumerate(zip(self.meses, self.valores)):
@@ -172,4 +173,4 @@ class WidgetGraficoBarras(Widget):
                     else:
                         Color(0.24, 0.32, 0.45, 0.8)
                     
-                RoundedRectangle(pos=(bx, by), size=(ancho_barra, alto_b), radius=[4, 4, 0, 0])
+                RoundedRectangle(pos=(bx, by), size=(ancho_barra, alto_b), radius=[d(4), d(4), 0, 0])
