@@ -87,6 +87,8 @@ jobs:
           rm -rf .buildozer
 
           mkdir -p "$HOME/bin-override"
+          rm -f "$HOME/bin-override/bash"
+
           cat <<'EOF' > "$HOME/bin-override/autoreconf"
           #!/usr/bin/env bash
           set -e
@@ -121,23 +123,6 @@ jobs:
           EOF
           chmod +x "$HOME/bin-override/pip"
           ln -sf "$HOME/bin-override/pip" "$HOME/bin-override/pip3"
-
-          cat <<'EOF' > "$HOME/bin-override/bash"
-          #!/usr/bin/env bash
-          if [[ "$1" == "-c" && "${2:-}" == *"pip install -U pip"* ]]; then
-            VENV_DIR=".buildozer/android/platform/build-arm64-v8a_armeabi-v7a/build/venv"
-            if [[ -x "$VENV_DIR/bin/python" ]]; then
-              "$VENV_DIR/bin/python" -m ensurepip --upgrade --default-pip >/dev/null 2>&1 || true
-              TARGET_DIR="$("$VENV_DIR/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))' 2>/dev/null || true)"
-              if [[ -n "$TARGET_DIR" ]]; then
-                /usr/bin/python3 -m pip install --upgrade --break-system-packages --force-reinstall --target="$TARGET_DIR" pip >/dev/null 2>&1 || true
-              fi
-              exit 0
-            fi
-          fi
-          exec /usr/bin/bash "$@"
-          EOF
-          chmod +x "$HOME/bin-override/bash"
 
           export PATH="$HOME/bin-override:$PATH"
 
