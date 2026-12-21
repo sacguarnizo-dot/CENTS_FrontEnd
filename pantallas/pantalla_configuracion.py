@@ -19,7 +19,9 @@ from estado_app import estado
 from iconos import con_icono, glifo
 from efectos import aplicar_efecto_boton
 from responsivo import d, dpad, es_movil_ancho, es_pantalla_chica, enlazar_responsivo
+from servicios.config import obtener_api_url
 from componentes.tarjetas import TarjetaBase, BotonPrimario, EntradaTexto, AvatarCircular, BotonPildora
+from componentes.servidor_modal import ModalServidorAPI
 from pantallas.paneles_configuracion import PanelNotificaciones, PanelPrivacidad
 
 # Opciones de apariencia (texto + icono). Se comparan por igualdad, por eso son constantes.
@@ -282,6 +284,32 @@ class VistaConfiguracion(ScrollView):
             fila_tema.add_widget(b)
         self.tarjeta2.add_widget(fila_tema)
         contenido_der.add_widget(self.tarjeta2)
+
+        # Tarjeta 3: Conexión al servidor (especialmente útil desde celular)
+        self.tarjeta_srv = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(10), size_hint_y=None)
+        self.tarjeta_srv.bind(minimum_height=self.tarjeta_srv.setter('height'))
+        self.lbl_srv_t = Label(text="[b]Conexión al servidor[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left", valign="top", size_hint_y=None, height=d(22))
+        self.lbl_srv_t.bind(size=self.lbl_srv_t.setter('text_size'))
+        self.lbl_srv_s = Label(text=f"Servidor actual: {obtener_api_url()}", font_size="12sp", color=tema.texto_atenuado, halign="left", valign="middle", size_hint_y=None, height=d(20), shorten=True, shorten_from="right")
+        self.lbl_srv_s.bind(size=self.lbl_srv_s.setter('text_size'))
+        self.btn_srv = Button(
+            text="Configurar URL del servidor",
+            font_size="13sp",
+            bold=True,
+            color=tema.primario,
+            background_normal="",
+            background_down="",
+            background_color=[0, 0, 0, 0],
+            size_hint=(None, None),
+            size=(d(210), d(38)),
+        )
+        self.btn_srv.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w), state=lambda w, *a: self._redibujar_btn_contorno(w))
+        self.btn_srv.bind(on_release=lambda *a: ModalServidorAPI(al_guardar=lambda url: setattr(self.lbl_srv_s, "text", f"Servidor actual: {url}")).open())
+        self._redibujar_btn_contorno(self.btn_srv)
+        self.tarjeta_srv.add_widget(self.lbl_srv_t)
+        self.tarjeta_srv.add_widget(self.lbl_srv_s)
+        self.tarjeta_srv.add_widget(self.btn_srv)
+        contenido_der.add_widget(self.tarjeta_srv)
         
         # Botón Guardar
         self.btn_guardar = BotonPrimario(text="Guardar cambios", size_hint=(None, None), size=(d(160), d(44)))
@@ -386,6 +414,10 @@ class VistaConfiguracion(ScrollView):
             b._actualizar_fondo()
         self.lbl_c2_t.color = tema.texto_principal
         self.lbl_c2_s.color = tema.texto_atenuado
+        self.lbl_srv_t.color = tema.texto_principal
+        self.lbl_srv_s.color = tema.texto_atenuado
+        self._redibujar_btn_contorno(self.btn_srv)
+        self.btn_srv.color = tema.primario
         for b, t in self.botones_tema:
             b.activo = (t == self.tema_seleccionado)
             b._actualizar_fondo()

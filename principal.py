@@ -41,6 +41,7 @@ if not _es_android:
 from kivy.clock import Clock
 from kivymd.app import MDApp
 from kivy.core.window import Window
+from kivy.uix.modalview import ModalView
 from kivy.uix.screenmanager import ScreenManager, FadeTransition
 
 from tema import tema
@@ -67,10 +68,11 @@ class AplicacionCents(MDApp):
         self.theme_cls.theme_style = "Light"
         self.theme_cls.primary_palette = "Blue"
         Window.clearcolor = tema.fondo_app
+        Window.softinput_mode = "below_target"
         tema.bind(fondo_app=lambda *a: setattr(Window, 'clearcolor', tema.fondo_app))
         
         # Administrador de pantallas con transiciones suaves
-        sm = ScreenManager(transition=FadeTransition(duration=0.15))
+        sm = self._sm = ScreenManager(transition=FadeTransition(duration=0.15))
         
         # 1. Pantallas de Autenticación
         sm.add_widget(PantallaLogin(name="login"))
@@ -98,7 +100,32 @@ class AplicacionCents(MDApp):
                 msg = getattr(e, "mensaje", "El servidor backend no está activo. Inicia el servidor para continuar.")
                 Clock.schedule_once(lambda dt, m=msg: mostrar_aviso(m, "error"), 0.2)
         
+        Window.bind(on_keyboard=self._manejar_boton_atras)
         return sm
+
+    def _manejar_boton_atras(self, _window, key, *_args):
+        if key != 27:
+            return False
+        for hijo in list(Window.children):
+            if isinstance(hijo, ModalView):
+                hijo.dismiss()
+                return True
+        sm = getattr(self, "_sm", None)
+        if sm is None:
+            return False
+        if sm.current in ("registro", "recuperar_contrasena"):
+            sm.current = "login"
+            return True
+        if sm.current == "portal_principal":
+            vista = getattr(self.portal, "vista_activa_nombre", "inicio")
+            if vista in ("editar_perfil", "cambiar_contrasena"):
+                destino = getattr(self.portal, "_origen_clave", "perfil") if vista == "cambiar_contrasena" else "perfil"
+                self.portal.navegar_a(destino)
+                return True
+            if vista != "inicio":
+                self.portal.navegar_a("inicio")
+                return True
+        return False
 
 if __name__ == "__main__":
     AplicacionCents().run()

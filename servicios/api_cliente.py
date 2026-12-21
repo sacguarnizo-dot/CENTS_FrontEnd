@@ -3,7 +3,7 @@ import json
 import urllib.error
 import urllib.request
 
-from servicios.config import API_URL, TIMEOUT
+from servicios.config import TIMEOUT, obtener_api_url
 
 
 class ErrorServicio(Exception):
@@ -23,7 +23,8 @@ class ApiCliente:
         cabeceras = {"Content-Type": "application/json"}
         if self.token:
             cabeceras["Authorization"] = f"Bearer {self.token}"
-        peticion = urllib.request.Request(API_URL + ruta, data=cuerpo, method=metodo, headers=cabeceras)
+        base_url = obtener_api_url()
+        peticion = urllib.request.Request(base_url + ruta, data=cuerpo, method=metodo, headers=cabeceras)
         try:
             with urllib.request.urlopen(peticion, timeout=TIMEOUT) as r:
                 texto = r.read().decode("utf-8")

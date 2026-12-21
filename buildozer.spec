@@ -11,7 +11,7 @@ package.domain = org.cents
 source.dir = .
 
 # Extensiones incluidas en el APK (código, imágenes, fuentes e iconos)
-source.include_exts = py,png,jpg,jpeg,kv,atlas,ttf,json
+source.include_exts = py,png,jpg,jpeg,kv,atlas,ttf,json,xml
 
 # Carpetas que NO deben empaquetarse en el APK
 source.exclude_dirs = tests,bin,.git,.github,.buildozer,.kivy,.vscode,venv,.venv,__pycache__,build,dist
@@ -33,8 +33,11 @@ orientation = all
 # 0 muestra la barra de estado de Android
 fullscreen = 0
 
-# Permisos para conectarse al backend, leer galería/imágenes y guardar PDFs
-android.permissions = INTERNET,ACCESS_NETWORK_STATE,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE
+# Permisos para conectarse al backend, cámara, leer galería/imágenes y guardar PDFs
+android.permissions = INTERNET,ACCESS_NETWORK_STATE,CAMERA,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE
+
+# Permitir tráfico HTTP local/desarrollo hacia el servidor backend desde Android 9+
+android.extra_manifest_application_arguments = ./src/android/cleartext.xml
 
 # Configuración estable de Android SDK / NDK para Buildozer
 android.api = 33

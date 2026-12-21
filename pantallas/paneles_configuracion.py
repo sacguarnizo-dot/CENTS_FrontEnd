@@ -134,6 +134,7 @@ class PanelNotificaciones(_PanelBase):
 
     def _al_cambiar(self, clave, valor):
         estado.notificaciones[clave] = valor
+        estado.guardar_notificaciones()
         if clave == "general":
             self._sincronizar()
 

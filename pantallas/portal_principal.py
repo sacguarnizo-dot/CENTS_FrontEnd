@@ -102,6 +102,12 @@ class PantallaPortalPrincipal(Screen):
         
         self.navegar_a("inicio")
         
+    def on_enter(self, *args):
+        if hasattr(self, "barra_lateral") and self.barra_lateral is not None:
+            self.barra_lateral.refrescar_consejo()
+        if "perfil" in getattr(self, "vistas", {}):
+            self.vistas["perfil"].refrescar_perfil()
+
     def _redibujar_raiz(self, w):
         w.canvas.before.clear()
         with w.canvas.before:

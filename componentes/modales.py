@@ -25,6 +25,7 @@ from estado_app import estado
 from componentes.tarjetas import EntradaTexto, EntradaEstilizada, BotonPrimario, InsigniaIcono
 from iconos import con_icono
 from responsivo import d, dpad
+from servicios.consejos import cargar_consejos_async
 
 # Los formularios de nuevo gasto / ingreso / presupuesto viven en modales_edicion.py (mismo diseño, con validación)
 from componentes.modales_edicion import ModalNuevoGasto, ModalNuevoIngreso, ModalNuevoPresupuesto  # noqa: F401
@@ -75,11 +76,11 @@ class ModalConsejos(ModalView):
         
         col_dia = BoxLayout(orientation="vertical", spacing=d(4), size_hint_y=None)
         col_dia.bind(minimum_height=col_dia.setter('height'))
-        lbl_dia_t = Label(text="[b]CONSEJO DEL DÍA[/b]", markup=True, font_size="11sp", color=tema.primario, size_hint_y=None, height=d(18), halign="left")
-        lbl_dia_t.bind(size=lbl_dia_t.setter('text_size'))
-        col_dia.add_widget(lbl_dia_t)
+        self.lbl_dia_t = Label(text="[b]CONSEJO DEL DÍA[/b]", markup=True, font_size="11sp", color=tema.primario, size_hint_y=None, height=d(18), halign="left")
+        self.lbl_dia_t.bind(size=self.lbl_dia_t.setter('text_size'))
+        col_dia.add_widget(self.lbl_dia_t)
         
-        lbl_dia_cuerpo = Label(
+        self.lbl_dia_cuerpo = Label(
             text="Revisa tus gastos cada semana para mantener tu presupuesto. Pequeñas revisiones periódicas evitan sorpresas a fin de mes.",
             font_size="12sp",
             color=tema.texto_principal,
@@ -87,9 +88,9 @@ class ModalConsejos(ModalView):
             valign="top",
             size_hint_y=None
         )
-        lbl_dia_cuerpo.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)))
-        lbl_dia_cuerpo.bind(texture_size=lambda w, ts: setattr(w, 'height', max(d(32), ts[1] + d(4))))
-        col_dia.add_widget(lbl_dia_cuerpo)
+        self.lbl_dia_cuerpo.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)))
+        self.lbl_dia_cuerpo.bind(texture_size=lambda w, ts: setattr(w, 'height', max(d(32), ts[1] + d(4))))
+        col_dia.add_widget(self.lbl_dia_cuerpo)
         caja_consejo.add_widget(col_dia)
         contenido.add_widget(caja_consejo)
         
@@ -97,33 +98,9 @@ class ModalConsejos(ModalView):
         lbl_mas.bind(size=lbl_mas.setter('text_size'))
         contenido.add_widget(lbl_mas)
         
-        lista_rec = [
-            ("Automatiza tu ahorro", "Aparta un monto fijo apenas recibas tus ingresos.", "piggy-bank-outline"),
-            ("Controla los gastos hormiga", "Identifica pequeños consumos diarios que suman al final del mes.", "magnify"),
-            ("Crea un fondo de emergencia", "Procura destinar un pequeño porcentaje para imprevistos.", "shield-check-outline")
-        ]
-        
-        caja_rec = BoxLayout(orientation="vertical", spacing=d(10), size_hint_y=None)
-        caja_rec.bind(minimum_height=caja_rec.setter('height'))
-        
-        for titulo, desc, nombre_icono in lista_rec:
-            fila = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None)
-            fila.bind(minimum_height=fila.setter('height'))
-            fila.add_widget(InsigniaIcono(nombre_icono, tam=38, pos_hint={"center_y": 0.5}))
-            
-            col_txt = BoxLayout(orientation="vertical", spacing=d(2), size_hint_y=None)
-            col_txt.bind(minimum_height=col_txt.setter('height'))
-            lbl_rt = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_y=None, height=d(20), halign="left")
-            lbl_rt.bind(size=lbl_rt.setter('text_size'))
-            lbl_rd = Label(text=desc, font_size="11sp", color=tema.texto_secundario, size_hint_y=None, halign="left", valign="top")
-            lbl_rd.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)))
-            lbl_rd.bind(texture_size=lambda w, ts: setattr(w, 'height', max(d(16), ts[1] + d(2))))
-            col_txt.add_widget(lbl_rt)
-            col_txt.add_widget(lbl_rd)
-            fila.add_widget(col_txt)
-            caja_rec.add_widget(fila)
-            
-        contenido.add_widget(caja_rec)
+        self.caja_rec = BoxLayout(orientation="vertical", spacing=d(10), size_hint_y=None)
+        self.caja_rec.bind(minimum_height=self.caja_rec.setter('height'))
+        contenido.add_widget(self.caja_rec)
         desplazable.add_widget(contenido)
         tarjeta.add_widget(desplazable)
         
@@ -132,6 +109,29 @@ class ModalConsejos(ModalView):
         tarjeta.add_widget(btn_entendido)
         
         self.add_widget(tarjeta)
+        cargar_consejos_async(self._aplicar_consejos)
+
+    def _aplicar_consejos(self, diario, lista_rec):
+        iconos = ("piggy-bank-outline", "magnify", "shield-check-outline", "trending-up", "wallet-outline")
+        tit = diario.get("titulo") or "CONSEJO DEL DÍA"
+        self.lbl_dia_t.text = f"[b]{tit.upper()}[/b]"
+        self.lbl_dia_cuerpo.text = diario.get("contenido") or self.lbl_dia_cuerpo.text
+        self.caja_rec.clear_widgets()
+        for idx, item in enumerate(lista_rec or ()):
+            fila = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None)
+            fila.bind(minimum_height=fila.setter('height'))
+            fila.add_widget(InsigniaIcono(iconos[idx % len(iconos)], tam=38, pos_hint={"center_y": 0.5}))
+            col_txt = BoxLayout(orientation="vertical", spacing=d(2), size_hint_y=None)
+            col_txt.bind(minimum_height=col_txt.setter('height'))
+            lbl_rt = Label(text=f"[b]{item.get('titulo', '')}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_y=None, height=d(20), halign="left")
+            lbl_rt.bind(size=lbl_rt.setter('text_size'))
+            lbl_rd = Label(text=item.get('contenido', ''), font_size="11sp", color=tema.texto_secundario, size_hint_y=None, halign="left", valign="top")
+            lbl_rd.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)))
+            lbl_rd.bind(texture_size=lambda w, ts: setattr(w, 'height', max(d(16), ts[1] + d(2))))
+            col_txt.add_widget(lbl_rt)
+            col_txt.add_widget(lbl_rd)
+            fila.add_widget(col_txt)
+            self.caja_rec.add_widget(fila)
         
     def _redibujar_tarjeta(self, w):
         w.canvas.before.clear()

@@ -14,6 +14,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
+from kivy.utils import platform
 from PIL import Image as PilImage, ImageOps
 from tema import tema
 from componentes.tarjetas import BotonPrimario
@@ -66,7 +67,10 @@ def ver_comprobante(ruta):
     if ruta.lower().endswith(EXT_IMAGEN):
         ModalVistaPrevia(ruta).open()
         return
-    try:  # PDF u otros: se abre con el visor del sistema
+    if platform == "android":
+        mostrar_aviso(f"Comprobante adjunto: {os.path.basename(ruta)}", "info")
+        return
+    try:  # PDF u otros: se abre con el visor del sistema en escritorio
         os.startfile(ruta) if hasattr(os, "startfile") else webbrowser.open("file://" + ruta)
     except Exception:
         mostrar_aviso("No se pudo abrir el archivo.", "error")

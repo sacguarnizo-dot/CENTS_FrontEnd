@@ -18,9 +18,11 @@ from tema import tema
 import re
 import sesion
 from servicios import auth as servicio_auth
+from servicios.config import obtener_api_url
 from servicios.tareas import ejecutar_async
 from servicios.sincronizador import activar_datos
 from componentes.avisos import mostrar_aviso
+from componentes.servidor_modal import ModalServidorAPI
 from responsivo import d, dpad, es_movil_ancho, enlazar_responsivo
 
 _CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -272,6 +274,18 @@ class PantallaLogin(Screen):
         pie.add_widget(lbl_no_cuenta)
         pie.add_widget(btn_registro)
         contenido.add_widget(pie)
+
+        self.btn_servidor = Button(
+            text=con_icono(f"Servidor: {obtener_api_url()}", "server-network"),
+            markup=True,
+            font_size="11sp",
+            color=tema.texto_atenuado,
+            background_color=[0, 0, 0, 0],
+            size_hint_y=None,
+            height=d(28),
+        )
+        self.btn_servidor.bind(on_release=lambda *a: self._abrir_config_servidor())
+        contenido.add_widget(self.btn_servidor)
         
         scroll.add_widget(contenido)
         panel_der.add_widget(scroll)
@@ -279,6 +293,11 @@ class PantallaLogin(Screen):
         self.add_widget(raiz)
         _enlazar_diseno_auth(raiz, banner, panel_der, encabezado_movil)
         
+    def _abrir_config_servidor(self):
+        ModalServidorAPI(
+            al_guardar=lambda url: setattr(self.btn_servidor, "text", con_icono(f"Servidor: {url}", "server-network"))
+        ).open()
+
     def _crear_etiqueta(self, texto):
         lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
         lbl.bind(size=lbl.setter('text_size'))
@@ -371,10 +390,11 @@ class PantallaRegistro(Screen):
         formulario.add_widget(self.in_clave2)
         
         # Checkbox términos
-        fila_chk = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(32))
-        self.chk = CheckBox(active=False, size_hint=(None, None), size=(d(26), d(26)), color=tema.primario, pos_hint={"center_y": 0.5})
+        fila_chk = BoxLayout(orientation="horizontal", spacing=d(8), size_hint_y=None, height=d(34))
+        self.chk = CheckBox(active=False, size_hint=(None, None), size=(d(30), d(30)), color=tema.primario, pos_hint={"center_y": 0.5})
         lbl_term = Label(text="Acepto los términos y condiciones", font_size="12sp", color=tema.texto_secundario, halign="left", valign="middle")
         lbl_term.bind(size=lbl_term.setter('text_size'))
+        lbl_term.bind(on_touch_down=lambda w, t: setattr(self.chk, "active", not self.chk.active) if w.collide_point(*t.pos) else False)
         fila_chk.add_widget(self.chk)
         fila_chk.add_widget(lbl_term)
         formulario.add_widget(fila_chk)
@@ -439,15 +459,15 @@ class PantallaRegistro(Screen):
         correo = self.in_correo.text.strip()
         servicio_auth.cerrar_sesion()
         sesion.limpiar()
-        self.in_nombre.text = ""
-        self.in_correo.text = ""
-        self.in_clave.text = ""
-        self.in_clave2.text = ""
+        for campo in (self.in_nombre, self.in_correo, self.in_clave, self.in_clave2):
+            campo.focus = False
+            campo.text = ""
         self.chk.active = False
         try:
             login = self.manager.get_screen("login")
             login.in_correo.text = correo
             login.in_clave.text = ""
+            login.in_clave.focus = False
         except Exception:
             pass
         mostrar_aviso("Cuenta creada correctamente. Inicia sesión para continuar.")

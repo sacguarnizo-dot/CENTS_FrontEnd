@@ -18,6 +18,7 @@ from efectos import aplicar_efecto_boton
 from estado_app import estado
 from componentes.tarjetas import AvatarCircular
 from responsivo import d, dpad
+from servicios.consejos import cargar_consejo_diario_async, consejo_del_dia_local
 
 class BotonElementoMenu(ButtonBehavior, BoxLayout):
     activo = BooleanProperty(False)
@@ -210,7 +211,7 @@ class MenuLateral(BoxLayout):
         self.tarjeta_consejo.add_widget(fila_tit_c)
         
         self.txt_consejo = Label(
-            text="Revisa tus gastos cada semana para mantener tu presupuesto.",
+            text=consejo_del_dia_local()["contenido"],
             font_size="11sp",
             color=tema.texto_secundario,
             halign="left",
@@ -220,6 +221,7 @@ class MenuLateral(BoxLayout):
         self.txt_consejo.bind(width=lambda w, v: setattr(w, 'text_size', (v, None)))
         self.txt_consejo.bind(texture_size=lambda w, ts: setattr(w, 'height', max(d(32), ts[1] + d(4))))
         self.tarjeta_consejo.add_widget(self.txt_consejo)
+        self.refrescar_consejo()
         
         self.btn_ver_consejos = Button(
             text=con_icono("Ver consejos", "eye-outline", derecha=True),
@@ -255,6 +257,9 @@ class MenuLateral(BoxLayout):
                 Color(*tema.borde)
                 Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 12), width=1)
                 
+    def refrescar_consejo(self):
+        cargar_consejo_diario_async(lambda c: setattr(self.txt_consejo, "text", c.get("contenido") or self.txt_consejo.text))
+
     def establecer_activo(self, destino):
         for d, btn in self.botones_menu.items():
             btn.activo = (d == destino)

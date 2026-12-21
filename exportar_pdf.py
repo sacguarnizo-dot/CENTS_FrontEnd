@@ -9,8 +9,10 @@ import os
 from datetime import date
 
 from kivy.app import App
+from kivy.logger import Logger
 from kivy.utils import platform
 
+import sesion
 from i18n import traducir, dinero
 from utilidades import fecha_orden
 
@@ -39,9 +41,7 @@ def _carpeta_exportacion_movil():
         except Exception:
             pass
         candidatos.append("/storage/emulated/0/Download/CENTS")
-        app = App.get_running_app()
-        if app is not None and getattr(app, "user_data_dir", None):
-            candidatos.append(os.path.join(app.user_data_dir, "reportes"))
+        candidatos.append(os.path.join(sesion.carpeta_datos(), "reportes"))
         for carpeta in candidatos:
             try:
                 os.makedirs(carpeta, exist_ok=True)
@@ -54,15 +54,54 @@ def _carpeta_exportacion_movil():
                 continue
 
     if platform == "ios":
-        app = App.get_running_app()
-        if app is not None and getattr(app, "user_data_dir", None):
-            carpeta = os.path.join(app.user_data_dir, "reportes")
-            os.makedirs(carpeta, exist_ok=True)
-            return carpeta
+        carpeta = os.path.join(sesion.carpeta_datos(), "reportes")
+        os.makedirs(carpeta, exist_ok=True)
+        return carpeta
 
     carpeta = os.path.join(os.path.expanduser("~"), "Downloads")
     os.makedirs(carpeta, exist_ok=True)
     return carpeta
+
+
+def _publicar_en_descargas_android(ruta_local):
+    """En Android 10+ (API 29+) copia también el PDF a MediaStore.Downloads para verlo en Descargas."""
+    if platform != "android" or not ruta_local or not os.path.isfile(ruta_local):
+        return ""
+    if "/Download/" in ruta_local.replace("\\", "/"):
+        return ruta_local
+    try:
+        from jnius import autoclass
+
+        BuildVersion = autoclass("android.os.Build$VERSION")
+        if int(BuildVersion.SDK_INT) < 29:
+            return ruta_local
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        ContentValues = autoclass("android.content.ContentValues")
+        MediaStoreDownloads = autoclass("android.provider.MediaStore$Downloads")
+
+        nombre = os.path.basename(ruta_local)
+        resolver = PythonActivity.mActivity.getContentResolver()
+        valores = ContentValues()
+        valores.put("_display_name", nombre)
+        valores.put("mime_type", "application/pdf")
+        valores.put("relative_path", "Download/CENTS")
+        uri = resolver.insert(MediaStoreDownloads.EXTERNAL_CONTENT_URI, valores)
+        if uri is None:
+            return ruta_local
+        out_stream = resolver.openOutputStream(uri)
+        if out_stream is None:
+            return ruta_local
+        try:
+            with open(ruta_local, "rb") as f:
+                datos = f.read()
+            out_stream.write(datos)
+            out_stream.flush()
+        finally:
+            out_stream.close()
+        return os.path.join("Download", "CENTS", nombre)
+    except Exception as e:
+        Logger.warning(f"CENTS: no se pudo publicar PDF en MediaStore.Downloads ({e})")
+        return ruta_local
 
 
 def _pedir_ruta(nombre):
@@ -210,7 +249,7 @@ def exportar_gastos(registros):
                   "derecha": [4], "anchos": [90, 270, 120, 110, 100],
                   "total": (traducir("Total"), dinero(sum(r["monto"] for r in registros)))}]
     _generar_pdf(ruta, traducir("Historial de gastos"), secciones)
-    return ruta
+    return _publicar_en_descargas_android(ruta) or ruta
 
 
 def exportar_inversiones(renta_fija, renta_variable):
@@ -231,4 +270,4 @@ def exportar_inversiones(renta_fija, renta_variable):
                           "filas": var, "derecha": [3, 4, 5, 6, 7], "anchos": [75, 180, 90, 65, 60, 80, 70, 85],
                           "total": (traducir("Total"), dinero(sum(r["costo_total"] for r in renta_variable)))})
     _generar_pdf(ruta, traducir("Historial de inversiones"), secciones)
-    return ruta
+    return _publicar_en_descargas_android(ruta) or ruta

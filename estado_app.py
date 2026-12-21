@@ -5,6 +5,7 @@ Gestiona las transacciones, usuario, presupuestos, inversiones y temas.
 
 from datetime import date
 
+from kivy.clock import Clock
 from kivy.event import EventDispatcher
 from kivy.properties import StringProperty, DictProperty, ListProperty, NumericProperty, BooleanProperty
 
@@ -250,6 +251,38 @@ class EstadoAplicacion(EventDispatcher):
         meses = [restar_meses(mes_actual(), k) for k in range(n - 1, -1, -1)]
         return [(m, self._suma_mes(self.gastos, m)) for m in meses]
 
+    def _avisar_presupuesto(self, categoria):
+        try:
+            from servicios.consejos import evaluar_alerta_presupuesto
+            alerta = evaluar_alerta_presupuesto(self.presupuestos, self.notificaciones, categoria)
+            if not alerta:
+                return
+            msg, tipo = alerta
+            from componentes.avisos import mostrar_aviso
+            Clock.schedule_once(lambda _dt, m=msg, t=tipo: mostrar_aviso(m, t, duracion=3.4), 0.35)
+        except Exception:
+            pass
+
+    def guardar_notificaciones(self):
+        try:
+            import sesion
+            sesion.guardar_json("notificaciones.json", dict(self.notificaciones))
+        except Exception:
+            pass
+
+    def cargar_notificaciones(self):
+        try:
+            import sesion
+            guardadas = sesion.cargar_json("notificaciones.json")
+            if isinstance(guardadas, dict):
+                mezcla = dict(self.notificaciones)
+                for k in mezcla:
+                    if k in guardadas:
+                        mezcla[k] = bool(guardadas[k])
+                self.notificaciones = mezcla
+        except Exception:
+            pass
+
     # ================================================================== gastos
     def agregar_gasto(self, descripcion, monto, categoria="Alimentación", metodo="Tarjeta", fecha=None, comprobante="", notas=""):
         d = parsear_fecha(fecha) or date.today()
@@ -257,6 +290,7 @@ class EstadoAplicacion(EventDispatcher):
                  "metodo": metodo, "monto": float(monto), "comprobante": comprobante, "notas": notas}
         self.gastos = [nuevo] + list(self.gastos)
         self.recalcular_derivados()
+        self._avisar_presupuesto(categoria)
         self._sync("crear_gasto", nuevo)
         return nuevo
 
@@ -267,6 +301,7 @@ class EstadoAplicacion(EventDispatcher):
         nuevo = dict(viejo, descripcion=descripcion, monto=float(monto), categoria=categoria, metodo=metodo, fecha=fecha, **extra)
         self.gastos = [nuevo if g["id"] == id_gasto else g for g in self.gastos]
         self.recalcular_derivados()
+        self._avisar_presupuesto(categoria)
         self._sync("editar_gasto", nuevo)
         return True
 
@@ -521,4 +556,5 @@ def _ampliar_datos_ejemplo(est):
 
 # Instancia singleton global
 estado = EstadoAplicacion()
+estado.cargar_notificaciones()
 _ampliar_datos_ejemplo(estado)
