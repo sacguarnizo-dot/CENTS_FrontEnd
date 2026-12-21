@@ -42,8 +42,12 @@ class ApiCliente:
             if not mensaje:
                 mensaje = "Correo o contraseña incorrectos." if e.code in (401, 403) else f"Error {e.code}"
             raise ErrorServicio(str(mensaje), e.code)
-        except (urllib.error.URLError, TimeoutError, OSError):
-            raise ErrorServicio("No se pudo conectar con el servidor. Verifica que el backend esté activo.")
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            motivo = getattr(e, "reason", e)
+            tipo = type(motivo).__name__ if isinstance(motivo, BaseException) else type(e).__name__
+            raise ErrorServicio(f"Error al conectar con {base_url + ruta} [{tipo}: {motivo}]")
+        except Exception as e:
+            raise ErrorServicio(f"Error inesperado con {base_url + ruta} [{type(e).__name__}: {e}]")
 
 
 api = ApiCliente()

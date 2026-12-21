@@ -53,7 +53,7 @@ def _ejecutar(boton, texto_original, texto_ocupado, funcion, al_ok):
 
     def fallo(e):
         restaurar()
-        mostrar_aviso(getattr(e, "mensaje", "No se pudo conectar con el servidor."), "error")
+        mostrar_aviso(getattr(e, "mensaje", f"No se pudo conectar con el servidor ({e})."), "error", duracion=5.5)
     ejecutar_async(funcion, ok, fallo)
 from estado_app import estado
 from iconos import con_icono, glifo
@@ -298,6 +298,9 @@ class PantallaLogin(Screen):
             al_guardar=lambda url: setattr(self.btn_servidor, "text", con_icono(f"Servidor: {url}", "server-network"))
         ).open()
 
+    def on_pre_enter(self, *args):
+        self.btn_servidor.text = con_icono(f"Servidor: {obtener_api_url()}", "server-network")
+
     def _crear_etiqueta(self, texto):
         lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
         lbl.bind(size=lbl.setter('text_size'))
@@ -422,12 +425,32 @@ class PantallaRegistro(Screen):
         pie.add_widget(lbl_tiene)
         pie.add_widget(btn_iniciar)
         formulario.add_widget(pie)
+
+        self.btn_servidor = Button(
+            text=con_icono(f"Servidor: {obtener_api_url()}", "server-network"),
+            markup=True,
+            font_size="11sp",
+            color=tema.texto_atenuado,
+            background_color=[0, 0, 0, 0],
+            size_hint_y=None,
+            height=d(28),
+        )
+        self.btn_servidor.bind(on_release=lambda *a: self._abrir_config_servidor())
+        formulario.add_widget(self.btn_servidor)
         
         desplazable.add_widget(formulario)
         panel_der.add_widget(desplazable)
         raiz.add_widget(panel_der)
         self.add_widget(raiz)
         _enlazar_diseno_auth(raiz, banner, panel_der, encabezado_movil)
+
+    def _abrir_config_servidor(self):
+        ModalServidorAPI(
+            al_guardar=lambda url: setattr(self.btn_servidor, "text", con_icono(f"Servidor: {url}", "server-network"))
+        ).open()
+
+    def on_pre_enter(self, *args):
+        self.btn_servidor.text = con_icono(f"Servidor: {obtener_api_url()}", "server-network")
         
     def _crear_etiqueta(self, texto):
         lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")

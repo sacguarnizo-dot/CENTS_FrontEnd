@@ -24,6 +24,7 @@ orientation = all
 fullscreen = 0
 
 android.permissions = INTERNET,ACCESS_NETWORK_STATE,CAMERA,READ_MEDIA_IMAGES
+android.extra_manifest_application_arguments = ./src/android/cleartext.xml
 
 android.api = 33
 android.minapi = 21

@@ -3,8 +3,12 @@ import os
 
 import sesion
 
-_URL_POR_DEFECTO = "http://127.0.0.1:8000/api"
+_ES_ANDROID = "ANDROID_ARGUMENT" in os.environ or os.environ.get("KIVY_PLATFORM") == "android"
+_URL_ESCRITORIO = "http://127.0.0.1:8000/api"
+_URL_MOVIL = "http://192.168.1.3:8000/api"
+_URL_POR_DEFECTO = _URL_MOVIL if _ES_ANDROID else _URL_ESCRITORIO
 API_URL = os.environ.get("CENTS_API_URL", _URL_POR_DEFECTO).rstrip("/")
+API_BASE_URL = API_URL
 TIMEOUT = float(os.environ.get("CENTS_API_TIMEOUT", "10"))
 
 
@@ -31,10 +35,11 @@ def obtener_api_url():
 
 
 def establecer_api_url(url):
-    """Guarda la URL del backend (por ejemplo http://192.168.1.25:8000/api para móvil)."""
-    global API_URL
+    """Guarda la URL del backend (por ejemplo http://192.168.1.3:8000/api para móvil)."""
+    global API_URL, API_BASE_URL
     normalizada = _normalizar_api_url(url)
     API_URL = normalizada
+    API_BASE_URL = normalizada
     sesion.guardar_json("config_red.json", {"api_url": normalizada})
     return normalizada
 

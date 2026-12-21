@@ -31,17 +31,24 @@ _ACTIVOS = []
 
 class Aviso(BoxLayout):
     def __init__(self, texto, tipo="ok", **kwargs):
-        super().__init__(orientation="horizontal", size_hint=(None, None), height=d(46), padding=dpad(14, 0, 18, 0), spacing=d(10), **kwargs)
+        super().__init__(orientation="horizontal", size_hint=(None, None), padding=dpad(14, 10, 18, 10), spacing=d(10), **kwargs)
         icono, color = _ESTILOS.get(tipo, _ESTILOS["ok"])
-        self.ico = Label(text=glifo(icono), font_name="Icons", font_size="20sp", color=color(), size_hint=(None, 1), width=d(24))
-        self.lbl = Label(text=texto, font_size="13sp", color=[1, 1, 1, 1], size_hint=(None, 1), halign="left", valign="middle", shorten=True, shorten_from="right")
+        self.ico = Label(text=glifo(icono), font_name="Icons", font_size="20sp", color=color(), size_hint=(None, None), size=(d(24), d(24)), pos_hint={"center_y": 0.5})
+        max_texto = max(d(160), Window.width - d(96))
+        ancho_max = min(d(520), max_texto)
+        self.lbl = Label(text=texto, font_size="12sp", color=[1, 1, 1, 1], size_hint=(None, None), halign="left", valign="middle")
+        self.lbl.text_size = (None, None)
         self.lbl.texture_update()
-        max_texto = max(d(120), Window.width - d(90))
-        self.lbl.width = min(max(self.lbl.texture_size[0], d(40)), min(d(480), max_texto))
-        self.lbl.bind(size=self.lbl.setter("text_size"))
+        ancho_lbl = min(max(self.lbl.texture_size[0], d(60)), ancho_max)
+        self.lbl.width = ancho_lbl
+        self.lbl.text_size = (ancho_lbl, None)
+        self.lbl.texture_update()
+        alto_lbl = max(d(26), self.lbl.texture_size[1] + d(4))
+        self.lbl.height = alto_lbl
         self.add_widget(self.ico)
         self.add_widget(self.lbl)
-        self.width = d(14) + d(24) + d(10) + self.lbl.width + d(18)
+        self.width = d(14) + d(24) + d(10) + ancho_lbl + d(18)
+        self.height = max(d(46), alto_lbl + d(20))
         self.bind(pos=self._dibujar, size=self._dibujar)
 
     def _dibujar(self, *args):
