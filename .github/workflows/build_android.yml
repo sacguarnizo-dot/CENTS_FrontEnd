@@ -12,6 +12,7 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /opt/android-sdk
       ANDROID_HOME: /opt/android-sdk
+      ANDROID_USER_HOME: /home/runner/.android
       ACLOCAL_PATH: /usr/share/aclocal:/usr/local/share/aclocal
       LIBTOOLIZE: /usr/bin/libtoolize
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
@@ -87,6 +88,10 @@ jobs:
           set -e
           rm -rf .buildozer
 
+          mkdir -p "$HOME/.android" "$HOME/.config/.android"
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/.android" "$HOME/.config" 2>/dev/null || true
+          chmod -R u+rwx "$HOME/.android" "$HOME/.config/.android"
+
           mkdir -p "$HOME/bin-override"
           rm -f "$HOME/bin-override/bash"
 
@@ -148,6 +153,7 @@ jobs:
 
           export PATH="$HOME/bin-override:$PATH"
           export CMAKE_POLICY_VERSION_MINIMUM="3.5"
+          export ANDROID_USER_HOME="$HOME/.android"
 
           buildozer android debug
 
