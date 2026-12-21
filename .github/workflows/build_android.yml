@@ -14,14 +14,10 @@ jobs:
       ANDROID_HOME: /opt/android-sdk
       ACLOCAL_PATH: /usr/share/aclocal:/usr/local/share/aclocal
       LIBTOOLIZE: /usr/bin/libtoolize
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -53,13 +49,15 @@ jobs:
             libtinfo6 \
             cmake \
             libffi-dev \
-            libssl-dev
+            libssl-dev \
+            python3-pip \
+            python3-setuptools \
+            python3-virtualenv
 
           sudo mkdir -p /usr/share/aclocal /usr/local/share/aclocal
           printf "/usr/share/aclocal\n/usr/local/share/aclocal\n" | sudo tee /usr/share/aclocal/dirlist >/dev/null
 
-          python -m pip install --upgrade pip setuptools wheel virtualenv
-          python -m pip install --upgrade buildozer cython==0.29.36
+          pip3 install --upgrade --break-system-packages buildozer cython==0.29.36
 
           EXTRACT_DIR="$HOME/cmdline-extract-$$"
           sudo rm -rf /tmp/cmdline-extract "$EXTRACT_DIR"
@@ -90,6 +88,8 @@ jobs:
           rm -rf .buildozer
 
           mkdir -p "$HOME/bin-override"
+          rm -f "$HOME/bin-override/bash"
+
           cat <<'EOF' > "$HOME/bin-override/autoreconf"
           #!/usr/bin/env bash
           set -e
@@ -100,7 +100,55 @@ jobs:
           EOF
           chmod +x "$HOME/bin-override/autoreconf"
 
+          cat <<'EOF' > "$HOME/bin-override/pip"
+          #!/usr/bin/env bash
+          repair_venv_pip() {
+            if [[ -n "${VIRTUAL_ENV:-}" && -x "$VIRTUAL_ENV/bin/python" ]]; then
+              "$VIRTUAL_ENV/bin/python" -m ensurepip --upgrade --default-pip >/dev/null 2>&1 || true
+              /usr/bin/python3 -m pip install --upgrade --break-system-packages --force-reinstall --target="$("$VIRTUAL_ENV/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" pip >/dev/null 2>&1 || true
+            fi
+          }
+
+          if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+            if [[ "$1" == "install" && ( "$*" == *"-U pip"* || "$*" == *"--upgrade pip"* ) ]]; then
+              repair_venv_pip
+              exit 0
+            fi
+            if ! "$VIRTUAL_ENV/bin/python" -m pip "$@" 2>/dev/null; then
+              repair_venv_pip
+              exec "$VIRTUAL_ENV/bin/python" -m pip "$@"
+            fi
+            exit 0
+          fi
+          exec /usr/bin/pip3 "$@"
+          EOF
+          chmod +x "$HOME/bin-override/pip"
+          ln -sf "$HOME/bin-override/pip" "$HOME/bin-override/pip3"
+
+          cat <<'EOF' > "$HOME/bin-override/cmake"
+          #!/usr/bin/env bash
+          REAL_CMAKE="/usr/local/bin/cmake"
+          if [[ ! -x "$REAL_CMAKE" ]]; then
+            REAL_CMAKE="/usr/bin/cmake"
+          fi
+          export CMAKE_POLICY_VERSION_MINIMUM="${CMAKE_POLICY_VERSION_MINIMUM:-3.5}"
+          has_policy=0
+          for arg in "$@"; do
+            if [[ "$arg" == -DCMAKE_POLICY_VERSION_MINIMUM=* ]]; then
+              has_policy=1
+              break
+            fi
+          done
+          if [[ "$has_policy" -eq 0 ]]; then
+            exec "$REAL_CMAKE" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
+          fi
+          exec "$REAL_CMAKE" "$@"
+          EOF
+          chmod +x "$HOME/bin-override/cmake"
+
           export PATH="$HOME/bin-override:$PATH"
+          export CMAKE_POLICY_VERSION_MINIMUM="3.5"
+
           buildozer android debug
 
       - name: Upload APK artifact
