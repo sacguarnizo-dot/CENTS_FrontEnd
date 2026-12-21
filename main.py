@@ -16,6 +16,12 @@ _ES_ANDROID = "ANDROID_ARGUMENT" in os.environ
 if not _ES_ANDROID and "KIVY_HOME" not in os.environ:
     os.environ["KIVY_HOME"] = str(BASE_DIR / ".kivy")
 
+try:
+    import certifi
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+except Exception:
+    pass
+
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivymd.app import MDApp

@@ -1,6 +1,6 @@
 """
 CENTS - Autenticación
-Requiere que el backend esté activo en CENTS_API_URL (por defecto http://127.0.0.1:8000/api).
+Requiere que el backend esté activo en CENTS_API_URL (por defecto https://maximize-resize-gossip.ngrok-free.dev/api).
 Contrato esperado del back:
     POST /auth/login      {correo, clave}          -> {token, usuario:{...}}
     POST /auth/registro   {nombre, correo, clave}  -> {token, usuario:{...}}

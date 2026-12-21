@@ -13,9 +13,8 @@ android.presplash_color = #000000
 
 version = 1.0.0
 
-# Prueba primero sin openssl si no es estrictamente necesario compilarlo;
-# si tu código exige SSL/TLS nativo, consérvalo y revisa el error exacto.
-requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer
+# openssl y certifi son necesarios en Android para peticiones HTTPS con urllib/ssl.
+requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer,openssl,certifi
 
 # Comenta o actualiza p4a.branch si v2024.01.21 falla en recetas SDL2
 # p4a.branch = master

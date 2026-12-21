@@ -1,9 +1,19 @@
 """CENTS - Cliente HTTP mínimo (JSON + token Bearer) para hablar con el back."""
 import json
+import ssl
 import urllib.error
 import urllib.request
 
 from servicios.config import TIMEOUT, obtener_api_url
+
+
+def contexto_ssl():
+    """Usa el bundle de certifi en Android/escritorio para evitar fallos SSL en HTTPS."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
 
 
 class ErrorServicio(Exception):
@@ -20,13 +30,16 @@ class ApiCliente:
 
     def solicitar(self, metodo, ruta, datos=None):
         cuerpo = json.dumps(datos).encode("utf-8") if datos is not None else None
-        cabeceras = {"Content-Type": "application/json"}
+        cabeceras = {
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true",
+        }
         if self.token:
             cabeceras["Authorization"] = f"Bearer {self.token}"
         base_url = obtener_api_url()
         peticion = urllib.request.Request(base_url + ruta, data=cuerpo, method=metodo, headers=cabeceras)
         try:
-            with urllib.request.urlopen(peticion, timeout=TIMEOUT) as r:
+            with urllib.request.urlopen(peticion, timeout=TIMEOUT, context=contexto_ssl()) as r:
                 texto = r.read().decode("utf-8")
                 return json.loads(texto) if texto else None
         except urllib.error.HTTPError as e:

@@ -14,6 +14,7 @@ from kivy.uix.modalview import ModalView
 from componentes.avisos import mostrar_aviso
 from componentes.tarjetas import BotonPrimario, EntradaTexto
 from responsivo import d, dpad
+from servicios.api_cliente import contexto_ssl
 from servicios.config import establecer_api_url, obtener_api_url
 from servicios.tareas import ejecutar_async
 from tema import tema
@@ -51,7 +52,7 @@ class ModalServidorAPI(ModalView):
         tarjeta.add_widget(lbl_t)
 
         lbl_s = Label(
-            text="En celular usa la IP de tu PC en la misma red Wi-Fi (ej. http://192.168.1.15:8000/api) o tu servidor en línea.",
+            text="Usa la URL HTTPS pública del túnel o el servidor de CENTS (ej. https://maximize-resize-gossip.ngrok-free.dev/api).",
             font_size="12sp",
             color=tema.texto_secundario,
             size_hint_y=None,
@@ -74,7 +75,7 @@ class ModalServidorAPI(ModalView):
         lbl_url.bind(size=lbl_url.setter("text_size"))
         tarjeta.add_widget(lbl_url)
 
-        self.in_url = EntradaTexto(text=obtener_api_url(), hint_text="http://192.168.1.15:8000/api")
+        self.in_url = EntradaTexto(text=obtener_api_url(), hint_text="https://maximize-resize-gossip.ngrok-free.dev/api")
         tarjeta.add_widget(self.in_url)
 
         self.lbl_estado = Label(
@@ -143,7 +144,7 @@ class ModalServidorAPI(ModalView):
             self.lbl_estado.text = "Ingresa una URL válida."
             return
         if not cruda.startswith(("http://", "https://")):
-            cruda = "http://" + cruda
+            cruda = "https://" + cruda
         raiz = cruda.rstrip("/")
         if raiz.endswith("/api"):
             raiz = raiz[:-4]
@@ -152,8 +153,12 @@ class ModalServidorAPI(ModalView):
         self.lbl_estado.text = "Probando conexión..."
 
         def verificar():
-            req = urllib.request.Request(raiz + "/", method="GET")
-            with urllib.request.urlopen(req, timeout=5) as resp:
+            req = urllib.request.Request(
+                raiz + "/",
+                method="GET",
+                headers={"ngrok-skip-browser-warning": "true"},
+            )
+            with urllib.request.urlopen(req, timeout=5, context=contexto_ssl()) as resp:
                 data = json.loads(resp.read().decode("utf-8") or "{}")
                 return data.get("estado") or "Servidor activo"
 
@@ -162,10 +167,10 @@ class ModalServidorAPI(ModalView):
             self.lbl_estado.color = tema.exito
             self.lbl_estado.text = f"Conectado: {msg}"
 
-        def fallo(_e):
+        def fallo(e):
             self.btn_probar.disabled = False
             self.lbl_estado.color = tema.peligro
-            self.lbl_estado.text = "Sin respuesta. Revisa IP, puerto y red Wi-Fi."
+            self.lbl_estado.text = f"Error: {type(e).__name__}: {e}"
 
         ejecutar_async(verificar, ok, fallo)
 

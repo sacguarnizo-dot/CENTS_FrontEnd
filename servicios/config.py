@@ -1,12 +1,9 @@
-"""CENTS - Configuración de la conexión con el back. Permite CENTS_API_URL o guardar la IP/URL del servidor en móvil."""
+"""CENTS - Configuración de la conexión con el back. Permite CENTS_API_URL o guardar la URL del servidor en móvil."""
 import os
 
 import sesion
 
-_ES_ANDROID = "ANDROID_ARGUMENT" in os.environ or os.environ.get("KIVY_PLATFORM") == "android"
-_URL_ESCRITORIO = "http://127.0.0.1:8000/api"
-_URL_MOVIL = "http://192.168.1.3:8000/api"
-_URL_POR_DEFECTO = _URL_MOVIL if _ES_ANDROID else _URL_ESCRITORIO
+_URL_POR_DEFECTO = "https://maximize-resize-gossip.ngrok-free.dev/api"
 API_URL = os.environ.get("CENTS_API_URL", _URL_POR_DEFECTO).rstrip("/")
 API_BASE_URL = API_URL
 TIMEOUT = float(os.environ.get("CENTS_API_TIMEOUT", "10"))
@@ -17,7 +14,7 @@ def _normalizar_api_url(url):
     if not limpia:
         return _URL_POR_DEFECTO
     if not limpia.startswith(("http://", "https://")):
-        limpia = "http://" + limpia
+        limpia = "https://" + limpia
     if not limpia.endswith("/api"):
         limpia = limpia + "/api"
     return limpia
@@ -35,7 +32,7 @@ def obtener_api_url():
 
 
 def establecer_api_url(url):
-    """Guarda la URL del backend (por ejemplo http://192.168.1.3:8000/api para móvil)."""
+    """Guarda la URL del backend (por ejemplo https://maximize-resize-gossip.ngrok-free.dev/api)."""
     global API_URL, API_BASE_URL
     normalizada = _normalizar_api_url(url)
     API_URL = normalizada
