@@ -16,7 +16,6 @@ _ES_ANDROID = "ANDROID_ARGUMENT" in os.environ
 if not _ES_ANDROID and "KIVY_HOME" not in os.environ:
     os.environ["KIVY_HOME"] = str(BASE_DIR / ".kivy")
 
-from kivy.core.window import Window
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivymd.app import MDApp
@@ -33,6 +32,8 @@ class AplicacionCents(_BaseApp):
     """Conecta la interfaz real de CENTS (`principal.AplicacionCents`) con captura de errores en `build()`."""
 
     def _mostrar_error_build(self, detalle):
+        from kivy.core.window import Window
+
         try:
             ruta_log = Path(self.user_data_dir) / "crash.log"
             ruta_log.parent.mkdir(parents=True, exist_ok=True)
