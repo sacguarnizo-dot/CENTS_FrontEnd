@@ -3,9 +3,10 @@ CENTS - Aplicación Principal de Gestión Financiera
 Frontend desarrollado en Python 3.10 con Kivy 2.3.1 y KivyMD 1.2.0.
 """
 
+import ctypes
 import os
 import sys
-import ctypes
+from pathlib import Path
 
 # Habilitar DPI Awareness en Windows para evitar que la interfaz se vea borrosa o estirada
 if sys.platform == "win32":
@@ -21,13 +22,13 @@ if sys.platform == "win32":
 
 _es_android = "ANDROID_ARGUMENT" in os.environ
 
-# Configuración de directorio KIVY_HOME local solo en escritorio
-directorio_base = os.path.dirname(os.path.abspath(__file__))
-if directorio_base not in sys.path:
-    sys.path.insert(0, directorio_base)
+# Configuración de directorio base con rutas relativas y KIVY_HOME local en escritorio
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 if not _es_android and "KIVY_HOME" not in os.environ:
-    os.environ["KIVY_HOME"] = os.path.join(directorio_base, ".kivy")
+    os.environ["KIVY_HOME"] = str(BASE_DIR / ".kivy")
 
 from kivy.config import Config
 if not _es_android:
@@ -62,9 +63,9 @@ class AplicacionCents(MDApp):
         u = estado.usuario_actual
         i18n.configurar(u.get("idioma"), u.get("moneda"))
         self.title = "CENTS - Finanzas Bajo Control"
-        ruta_icono = os.path.join(directorio_base, "assets", "logo.png")
-        if os.path.isfile(ruta_icono):
-            self.icon = ruta_icono
+        ruta_icono = BASE_DIR / "assets" / "logo.png"
+        if ruta_icono.is_file():
+            self.icon = str(ruta_icono)
         self.theme_cls.theme_style = "Light"
         self.theme_cls.primary_palette = "Blue"
         Window.clearcolor = tema.fondo_app

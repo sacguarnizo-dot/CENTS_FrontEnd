@@ -25,7 +25,7 @@ android.presplash_color = #000000
 version = 1.0.0
 
 # Librerías usadas por CENTS_FrontEnd
-requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer,android,openssl
+requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer,pyjnius,android,openssl
 p4a.branch = v2024.01.21
 
 # Orientación adaptable para móvil (vertical y horizontal)
