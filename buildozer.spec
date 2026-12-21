@@ -26,6 +26,7 @@ version = 1.0.0
 
 # Librerías usadas por CENTS_FrontEnd
 requirements = python3,kivy==2.3.1,kivymd==1.2.0,pillow,plyer,android,openssl
+p4a.branch = v2024.01.21
 
 # Orientación adaptable para móvil (vertical y horizontal)
 orientation = all
@@ -45,7 +46,8 @@ android.minapi = 21
 android.ndk = 25b
 android.sdk_path = /opt/android-sdk
 android.accept_sdk_license = True
-android.skip_update = False
+android.skip_update = True
+android.build_tools = 33.0.2
 
 # Arquitecturas móviles (64 bits y 32 bits)
 android.archs = arm64-v8a, armeabi-v7a

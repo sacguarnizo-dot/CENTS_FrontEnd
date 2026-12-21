@@ -12,8 +12,10 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /opt/android-sdk
       ANDROID_HOME: /opt/android-sdk
+      ANDROID_USER_HOME: /home/runner/.android
       ACLOCAL_PATH: /usr/share/aclocal:/usr/local/share/aclocal
       LIBTOOLIZE: /usr/bin/libtoolize
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -86,7 +88,13 @@ jobs:
           set -e
           rm -rf .buildozer
 
+          mkdir -p "$HOME/.android" "$HOME/.config/.android"
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/.android" "$HOME/.config" 2>/dev/null || true
+          chmod -R u+rwx "$HOME/.android" "$HOME/.config/.android"
+
           mkdir -p "$HOME/bin-override"
+          rm -f "$HOME/bin-override/bash"
+
           cat <<'EOF' > "$HOME/bin-override/autoreconf"
           #!/usr/bin/env bash
           set -e
@@ -122,24 +130,30 @@ jobs:
           chmod +x "$HOME/bin-override/pip"
           ln -sf "$HOME/bin-override/pip" "$HOME/bin-override/pip3"
 
-          cat <<'EOF' > "$HOME/bin-override/bash"
+          cat <<'EOF' > "$HOME/bin-override/cmake"
           #!/usr/bin/env bash
-          if [[ "$1" == "-c" && "${2:-}" == *"pip install -U pip"* ]]; then
-            VENV_DIR=".buildozer/android/platform/build-arm64-v8a_armeabi-v7a/build/venv"
-            if [[ -x "$VENV_DIR/bin/python" ]]; then
-              "$VENV_DIR/bin/python" -m ensurepip --upgrade --default-pip >/dev/null 2>&1 || true
-              TARGET_DIR="$("$VENV_DIR/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))' 2>/dev/null || true)"
-              if [[ -n "$TARGET_DIR" ]]; then
-                /usr/bin/python3 -m pip install --upgrade --break-system-packages --force-reinstall --target="$TARGET_DIR" pip >/dev/null 2>&1 || true
-              fi
-              exit 0
-            fi
+          REAL_CMAKE="/usr/local/bin/cmake"
+          if [[ ! -x "$REAL_CMAKE" ]]; then
+            REAL_CMAKE="/usr/bin/cmake"
           fi
-          exec /usr/bin/bash "$@"
+          export CMAKE_POLICY_VERSION_MINIMUM="${CMAKE_POLICY_VERSION_MINIMUM:-3.5}"
+          has_policy=0
+          for arg in "$@"; do
+            if [[ "$arg" == -DCMAKE_POLICY_VERSION_MINIMUM=* ]]; then
+              has_policy=1
+              break
+            fi
+          done
+          if [[ "$has_policy" -eq 0 ]]; then
+            exec "$REAL_CMAKE" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
+          fi
+          exec "$REAL_CMAKE" "$@"
           EOF
-          chmod +x "$HOME/bin-override/bash"
+          chmod +x "$HOME/bin-override/cmake"
 
           export PATH="$HOME/bin-override:$PATH"
+          export CMAKE_POLICY_VERSION_MINIMUM="3.5"
+          export ANDROID_USER_HOME="$HOME/.android"
 
           buildozer android debug
 
