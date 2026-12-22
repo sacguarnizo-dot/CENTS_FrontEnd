@@ -7,6 +7,9 @@ y el conmutador de pantallas y modales.
 from kivy.core.window import Window
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.widget import Widget
 from kivy.uix.modalview import ModalView
 from kivy.graphics import Color, Rectangle
 from tema import tema
@@ -43,18 +46,38 @@ class PantallaPortalPrincipal(Screen):
         self.raiz.bind(pos=lambda w, *a: self._redibujar_raiz(w), size=lambda w, *a: self._redibujar_raiz(w))
         tema.enlazar_modo(self.al_cambiar_modo_global)
         
-        # 1. Barra Lateral Izquierda (fija en escritorio, menú deslizable en móvil)
+        # 1. Barra Lateral Izquierda (fija/colapsable en escritorio, cajón anclado a la izquierda en móvil)
         self.barra_lateral = MenuLateral()
         self.barra_lateral.al_navegar = self._navegar_desde_menu
         self.barra_lateral.al_mostrar_consejos = self._abrir_consejos_desde_menu
+        self.barra_lateral.al_cerrar = self._cerrar_o_colapsar_menu
+        self._sidebar_colapsada = False
+
+        # Cajón móvil a pantalla completa con overlay oscuro y panel anclado estrictamente a x=0
         self._cajon_movil = ModalView(
-            size_hint=(None, 1),
-            width=min(d(265), max(d(230), Window.width * 0.80)),
-            pos_hint={"x": 0, "y": 0},
-            background_color=[0, 0, 0, 0.45],
+            size_hint=(1, 1),
+            background_color=[0, 0, 0, 0],
             background="",
-            auto_dismiss=True,
+            overlay_color=[0, 0, 0, 0],
+            auto_dismiss=False,
         )
+        self._capa_cajon = FloatLayout(size_hint=(1, 1))
+        self._scrim_movil = Widget(size_hint=(1, 1))
+        self._scrim_movil.bind(pos=self._redibujar_scrim, size=self._redibujar_scrim)
+        self._scrim_movil.bind(on_touch_down=self._tocar_scrim)
+        self._panel_drawer = ScrollView(
+            size_hint=(None, 1),
+            pos_hint={"x": 0, "y": 0},
+            width=min(d(280), max(d(232), Window.width * 0.78)),
+            do_scroll_x=False,
+            do_scroll_y=True,
+            bar_width=d(2),
+            always_overscroll=False,
+        )
+        self._panel_drawer.bind(height=self._ajustar_alto_barra_drawer)
+        self._capa_cajon.add_widget(self._scrim_movil)
+        self._capa_cajon.add_widget(self._panel_drawer)
+        self._cajon_movil.add_widget(self._capa_cajon)
         self._modo_movil = None
         
         # 2. Panel Derecho (Barra Superior + Contenido)
@@ -63,7 +86,7 @@ class PantallaPortalPrincipal(Screen):
         self.barra_superior = BarraSuperior()
         self.barra_superior.al_click_accion = self.manejar_accion_superior
         self.barra_superior.al_click_perfil = lambda: self.navegar_a("perfil")
-        self.barra_superior.al_click_menu = self.abrir_menu_movil
+        self.barra_superior.al_click_menu = self._abrir_o_expandir_menu
         panel_derecho.add_widget(self.barra_superior)
         
         # Contenedor de la vista activa
@@ -114,43 +137,99 @@ class PantallaPortalPrincipal(Screen):
             Color(*tema.fondo_app)
             Rectangle(pos=w.pos, size=w.size)
 
+    def _redibujar_scrim(self, w, *_args):
+        w.canvas.before.clear()
+        with w.canvas.before:
+            Color(0, 0, 0, 0.48)
+            Rectangle(pos=w.pos, size=w.size)
+
+    def _tocar_scrim(self, _w, touch):
+        if self._cajon_movil.parent is None:
+            return False
+        if not self._panel_drawer.collide_point(*touch.pos):
+            self.cerrar_menu_movil()
+            return True
+        return False
+
+    def _ajustar_alto_barra_drawer(self, *_args):
+        if es_movil_ancho() and self.barra_lateral.parent is self._panel_drawer:
+            self.barra_lateral.height = max(self._panel_drawer.height, d(520))
+
     def _adaptar_menu_lateral(self):
         movil = es_movil_ancho()
         if movil:
-            self._cajon_movil.width = min(d(268), max(d(220), Window.width * 0.80))
+            ancho_drawer = min(d(280), max(d(232), Window.width * 0.78))
+            self._panel_drawer.width = ancho_drawer
+            self._panel_drawer.pos_hint = {"x": 0, "y": 0}
+            self._panel_drawer.x = 0
         if self._modo_movil == movil:
+            if movil:
+                self._ajustar_alto_barra_drawer()
             return
         self._modo_movil = movil
         if movil:
             if self.barra_lateral.parent is self.raiz:
                 self.raiz.remove_widget(self.barra_lateral)
-            self.barra_lateral.size_hint_x = 1
-            if self.barra_lateral.parent is not self._cajon_movil:
-                self._cajon_movil.clear_widgets()
-                self._cajon_movil.add_widget(self.barra_lateral)
+            self.barra_lateral.establecer_modo_drawer(True)
+            self.barra_lateral.size_hint = (1, None)
+            if self.barra_lateral.parent is not self._panel_drawer:
+                self._panel_drawer.clear_widgets()
+                self._panel_drawer.add_widget(self.barra_lateral)
+            self._ajustar_alto_barra_drawer()
+            self.barra_superior.establecer_sidebar_colapsada(False)
         else:
             if self._cajon_movil.parent is not None:
                 self._cajon_movil.dismiss()
-            if self.barra_lateral.parent is self._cajon_movil:
-                self._cajon_movil.remove_widget(self.barra_lateral)
-            self.barra_lateral.size_hint_x = None
+            if self.barra_lateral.parent is self._panel_drawer:
+                self._panel_drawer.remove_widget(self.barra_lateral)
+            self.barra_lateral.establecer_modo_drawer(False)
+            self.barra_lateral.size_hint = (None, 1)
             self.barra_lateral.width = d(250)
+            if self._sidebar_colapsada:
+                if self.barra_lateral.parent is self.raiz:
+                    self.raiz.remove_widget(self.barra_lateral)
+            else:
+                if self.barra_lateral.parent is not self.raiz:
+                    self.raiz.add_widget(self.barra_lateral, index=len(self.raiz.children))
+            self.barra_superior.establecer_sidebar_colapsada(self._sidebar_colapsada)
+
+    def _abrir_o_expandir_menu(self):
+        if es_movil_ancho():
+            self.abrir_menu_movil()
+        else:
+            self._sidebar_colapsada = False
             if self.barra_lateral.parent is not self.raiz:
                 self.raiz.add_widget(self.barra_lateral, index=len(self.raiz.children))
+            self.barra_superior.establecer_sidebar_colapsada(False)
+
+    def _cerrar_o_colapsar_menu(self):
+        if es_movil_ancho():
+            self.cerrar_menu_movil()
+        else:
+            self._sidebar_colapsada = True
+            if self.barra_lateral.parent is self.raiz:
+                self.raiz.remove_widget(self.barra_lateral)
+            self.barra_superior.establecer_sidebar_colapsada(True)
 
     def abrir_menu_movil(self):
         if es_movil_ancho():
             self._adaptar_menu_lateral()
+            self._panel_drawer.scroll_y = 1
+            self._redibujar_scrim(self._scrim_movil)
             self._cajon_movil.open()
 
-    def _navegar_desde_menu(self, nombre_vista):
-        if es_movil_ancho() and self._cajon_movil.parent is not None:
+    def cerrar_menu_movil(self):
+        if self._cajon_movil.parent is not None:
             self._cajon_movil.dismiss()
+
+    def _navegar_desde_menu(self, nombre_vista):
+        if es_movil_ancho():
+            self.cerrar_menu_movil()
         self.navegar_a(nombre_vista)
 
     def _abrir_consejos_desde_menu(self):
-        if es_movil_ancho() and self._cajon_movil.parent is not None:
-            self._cajon_movil.dismiss()
+        if es_movil_ancho():
+            self.cerrar_menu_movil()
         self.mostrar_dialogo_consejos()
             
     def al_cambiar_modo_global(self, *args):
@@ -219,10 +298,14 @@ class PantallaPortalPrincipal(Screen):
         dlg.bind(on_dismiss=lambda *a: self.barra_lateral.establecer_activo("configuracion") if self.vista_activa_nombre == "configuracion" else None)
         dlg.open()
         
-    def aplicar_ajustes_globales(self):
+    def aplicar_ajustes_globales(self, mostrar_aviso_guardado=True):
         """Idioma/moneda guardados: se traduce y convierte toda la app al instante."""
         u = estado.usuario_actual
         i18n.aplicar_ajustes(u.get("idioma"), u.get("moneda"))
+        if hasattr(self, "barra_lateral") and self.barra_lateral:
+            self.barra_lateral.actualizar_tema()
+        if hasattr(self, "barra_superior") and self.barra_superior:
+            self.barra_superior.actualizar_tema()
         for vista in self.vistas.values():
             if hasattr(vista, "actualizar_tema"):
                 try:
@@ -231,7 +314,8 @@ class PantallaPortalPrincipal(Screen):
                     pass
         self.vistas["inicio"].actualizar_datos()
         self.vistas["perfil"].refrescar_perfil()
-        mostrar_aviso("Cambios guardados")
+        if mostrar_aviso_guardado:
+            mostrar_aviso("Cambios guardados")
         
     def _abrir_cambiar_clave(self, origen):
         self._origen_clave = origen

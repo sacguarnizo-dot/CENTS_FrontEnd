@@ -130,6 +130,7 @@ class BarraSuperior(BoxLayout):
             **kwargs
         )
         self._tiene_accion = False
+        self._sidebar_colapsada = False
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
         tema.enlazar_modo(self._actualizar_fondo)
         self._construir_ui()
@@ -158,7 +159,7 @@ class BarraSuperior(BoxLayout):
             size=(d(40), d(40)),
             pos_hint={"center_y": 0.5}
         )
-        self.btn_menu.bind(pos=lambda w, *a: self._redibujar_pildora(w), size=lambda w, *a: self._redibujar_pildora(w))
+        self.btn_menu.bind(pos=lambda w, *a: self._redibujar_btn_menu(w), size=lambda w, *a: self._redibujar_btn_menu(w))
         self.btn_menu.bind(on_release=lambda *a: self.manejar_menu())
         self.add_widget(self.btn_menu)
 
@@ -260,14 +261,27 @@ class BarraSuperior(BoxLayout):
     def _adaptar_ancho(self):
         movil = es_movil_ancho()
         angosto = Window.width < d(660)
-        if movil:
+        mostrar_btn_nav = movil or self._sidebar_colapsada
+        if mostrar_btn_nav:
+            if movil:
+                self.btn_menu.text = glifo("menu")
+                self.btn_menu.font_size = "22sp"
+                self.btn_menu.color = tema.texto_principal
+            else:
+                self.btn_menu.text = glifo("chevron-right")
+                self.btn_menu.font_size = "22sp"
+                self.btn_menu.color = tema.primario
+            self._redibujar_btn_menu(self.btn_menu)
             if self.btn_menu.parent is not self:
                 self.add_widget(self.btn_menu, index=len(self.children))
-            self.padding = dpad(12, 8, 12, 8)
-            self.height = d(62)
         else:
             if self.btn_menu.parent is self:
                 self.remove_widget(self.btn_menu)
+
+        if movil:
+            self.padding = dpad(12, 8, 12, 8)
+            self.height = d(62)
+        else:
             self.padding = dpad(24, 12, 24, 12)
             self.height = d(70)
 
@@ -281,6 +295,24 @@ class BarraSuperior(BoxLayout):
             self.btn_perfil.establecer_modo_compacto(False)
 
         self._recalcular_ancho_accion()
+
+    def establecer_sidebar_colapsada(self, colapsada):
+        self._sidebar_colapsada = bool(colapsada)
+        self._adaptar_ancho()
+
+    def _redibujar_btn_menu(self, w):
+        w.canvas.before.clear()
+        with w.canvas.before:
+            if self._sidebar_colapsada and not es_movil_ancho():
+                Color(*tema.fondo_resaltado)
+                RoundedRectangle(pos=w.pos, size=w.size, radius=[d(8)])
+                Color(*tema.primario)
+                Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1)
+            else:
+                Color(*tema.fondo_tarjeta)
+                RoundedRectangle(pos=w.pos, size=w.size, radius=[d(8)])
+                Color(*tema.borde)
+                Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1)
 
     def _recalcular_ancho_accion(self):
         if not self._tiene_accion:
@@ -347,8 +379,8 @@ class BarraSuperior(BoxLayout):
 
     def actualizar_tema(self, *args):
         self._actualizar_fondo()
-        self.btn_menu.color = tema.texto_principal
-        self._redibujar_pildora(self.btn_menu)
+        self.btn_menu.color = tema.texto_principal if es_movil_ancho() else tema.primario
+        self._redibujar_btn_menu(self.btn_menu)
         self.lbl_titulo.color = tema.texto_principal
         self.lbl_subtitulo.color = tema.texto_secundario
         self._redibujar_pildora(self.pildora_fecha)

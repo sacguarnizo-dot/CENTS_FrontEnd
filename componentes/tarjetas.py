@@ -143,7 +143,9 @@ class BotonPildora(Button):
         self.bold = True
         self.halign = "center"
         self.valign = "middle"
-        self.bind(size=lambda w, *a: setattr(w, 'text_size', (max(1, w.width - d(8)), None)))
+        self.shorten = True
+        self.shorten_from = "right"
+        self.bind(size=lambda w, *a: setattr(w, 'text_size', (max(1, w.width - d(12)), max(1, w.height - d(4)))))
         
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo, state=self._actualizar_fondo, activo=self._actualizar_fondo)
         tema.enlazar_modo(self._actualizar_fondo)

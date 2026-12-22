@@ -475,26 +475,58 @@ class ModalOrigenArchivo(ModalView):
     """Menú móvil para elegir origen de imagen o comprobante (Cámara, Galería, Archivos)."""
 
     def __init__(self, titulo, subtitulo, incluir_documento, al_elegir, **kwargs):
-        ancho = min(d(420), max(d(290), Window.width - d(32)))
+        ancho = min(d(420), max(d(296), Window.width - d(32)))
         super().__init__(
             size_hint=(None, None),
-            size=(ancho, d(310 if incluir_documento else 260)),
+            size=(ancho, d(360 if incluir_documento else 310)),
             auto_dismiss=True,
             background_color=[0, 0, 0, 0.55],
+            background="",
             **kwargs,
         )
         self._al_elegir = al_elegir
         self._incluir_doc = incluir_documento
 
-        tarjeta = BoxLayout(orientation="vertical", padding=dpad(20, 18, 20, 18), spacing=d(10))
+        tarjeta = BoxLayout(
+            orientation="vertical",
+            padding=dpad(20, 20, 20, 16),
+            spacing=d(10),
+            size_hint=(1, None),
+        )
+        tarjeta.bind(minimum_height=self._ajustar_alto_modal)
         tarjeta.bind(pos=self._fondo, size=self._fondo)
 
-        lbl_t = Label(text=f"[b]{titulo}[/b]", markup=True, font_size="17sp", color=tema.texto_principal, size_hint_y=None, height=d(24), halign="left")
-        lbl_t.bind(size=lbl_t.setter("text_size"))
-        lbl_s = Label(text=subtitulo, font_size="12sp", color=tema.texto_secundario, size_hint_y=None, height=d(20), halign="left")
-        lbl_s.bind(size=lbl_s.setter("text_size"))
-        tarjeta.add_widget(lbl_t)
-        tarjeta.add_widget(lbl_s)
+        encabezado = BoxLayout(orientation="vertical", spacing=d(4), size_hint_y=None)
+        encabezado.bind(minimum_height=encabezado.setter("height"))
+
+        lbl_t = Label(
+            text=f"[b]{titulo}[/b]",
+            markup=True,
+            font_size="17sp",
+            color=tema.texto_principal,
+            size_hint_y=None,
+            halign="left",
+            valign="top",
+        )
+        lbl_t.bind(
+            width=lambda w, v: setattr(w, "text_size", (max(1, v), None)),
+            texture_size=lambda w, ts: setattr(w, "height", max(d(24), ts[1] + d(2))),
+        )
+        lbl_s = Label(
+            text=subtitulo,
+            font_size="12sp",
+            color=tema.texto_secundario,
+            size_hint_y=None,
+            halign="left",
+            valign="top",
+        )
+        lbl_s.bind(
+            width=lambda w, v: setattr(w, "text_size", (max(1, v), None)),
+            texture_size=lambda w, ts: setattr(w, "height", max(d(18), ts[1] + d(2))),
+        )
+        encabezado.add_widget(lbl_t)
+        encabezado.add_widget(lbl_s)
+        tarjeta.add_widget(encabezado)
 
         btn_cam = BotonPrimario(text=con_icono("Tomar foto con cámara", "camera-outline"), markup=True, size_hint_y=None, height=d(44))
         btn_cam.bind(on_release=lambda *a: self._ejecutar("camara"))
@@ -510,10 +542,26 @@ class ModalOrigenArchivo(ModalView):
         btn_exp = self._boton_secundario(con_icono("Explorar carpetas locales", "folder-outline"), lambda: self._ejecutar("explorador"))
         tarjeta.add_widget(btn_exp)
 
-        btn_cancel = Button(text="Cancelar", font_size="13sp", bold=True, color=tema.texto_atenuado, background_color=[0, 0, 0, 0], size_hint_y=None, height=d(34))
+        btn_cancel = Button(
+            text="Cancelar",
+            font_size="13sp",
+            bold=True,
+            color=tema.texto_atenuado,
+            background_normal="",
+            background_down="",
+            background_color=[0, 0, 0, 0],
+            size_hint_y=None,
+            height=d(36),
+        )
         btn_cancel.bind(on_release=lambda *a: self.dismiss())
         tarjeta.add_widget(btn_cancel)
         self.add_widget(tarjeta)
+
+    def _ajustar_alto_modal(self, tarjeta, alto_min):
+        alto_max = max(d(260), Window.height - d(48))
+        alto_final = min(alto_max, max(d(260), alto_min))
+        tarjeta.height = alto_final
+        self.height = alto_final
 
     def _boton_secundario(self, texto, cb):
         b = Button(text=texto, markup=True, font_size="13sp", bold=True, color=tema.primario, background_color=[0, 0, 0, 0], size_hint_y=None, height=d(42))

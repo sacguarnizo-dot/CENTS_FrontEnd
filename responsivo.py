@@ -67,10 +67,19 @@ class TablaResponsiva(ScrollView):
             do_scroll_y=False,
             size_hint_y=None,
             bar_width=dp(3),
+            bar_margin=dp(1),
+            scroll_type=["bars", "content"],
+            always_overscroll=False,
+            bar_color=(0.35, 0.45, 0.62, 0.55),
+            bar_inactive_color=(0.35, 0.45, 0.62, 0.22),
             **kwargs,
         )
         self._ancho_min = ancho_minimo
-        self.contenido = BoxLayout(orientation="vertical", size_hint=(None, None))
+        self.contenido = BoxLayout(
+            orientation="vertical",
+            size_hint=(None, None),
+            padding=[0, 0, 0, dp(6)],
+        )
         self.contenido.bind(minimum_height=self._sync_alto)
         self.bind(width=self._sync_ancho)
         self.add_widget(self.contenido)
@@ -86,3 +95,11 @@ class TablaResponsiva(ScrollView):
             self.contenido.width = min_px
         else:
             self.contenido.width = max(self.width, min_px)
+        if self.contenido.width <= self.width + 1:
+            self.scroll_x = 0
+        else:
+            self.scroll_x = min(max(self.scroll_x, 0), 1)
+        try:
+            self.update_from_scroll()
+        except Exception:
+            pass

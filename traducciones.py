@@ -244,6 +244,11 @@ TRAD = {
     "Cerrar": ("Close", "Fechar"), "No se encontró el archivo.": ("The file was not found.", "O arquivo não foi encontrado."),
     "No se pudo abrir el archivo.": ("The file could not be opened.", "Não foi possível abrir o arquivo."),
     "Menos de": ("Less than", "Menos de"), "Más de": ("More than", "Mais de"),
+    "USD ($) · Dólar": ("USD ($) · Dollar", "USD ($) · Dólar"),
+    "EUR (€) · Euro": ("EUR (€) · Euro", "EUR (€) · Euro"),
+    "MXN (Peso) · Peso": ("MXN (Peso) · Peso", "MXN (Peso) · Peso"),
+    "Moneda": ("Currency", "Moeda"), "Idioma": ("Language", "Idioma"),
+    "Dólar": ("Dollar", "Dólar"), "Peso": ("Peso", "Peso"),
 }
 
 # Reglas para textos con datos dentro. (patrón, plantilla en inglés, plantilla en portugués)

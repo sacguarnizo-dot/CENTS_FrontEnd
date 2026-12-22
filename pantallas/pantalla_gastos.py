@@ -54,10 +54,22 @@ class VistaGastos(ScrollView):
         contenedor.bind(minimum_height=contenedor.setter('height'))
         
         # 1. Encabezado con Botón de Exportar
-        fila_acciones = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(40), spacing=d(8))
-        self.lbl_info = Label(text="Historial completo de tus movimientos.", font_size="12sp", color=tema.texto_secundario, halign="left", valign="middle", shorten=True, shorten_from="right")
-        self.lbl_info.bind(size=self.lbl_info.setter('text_size'))
-        fila_acciones.add_widget(self.lbl_info)
+        self.fila_acciones = BoxLayout(orientation="horizontal", size_hint_y=None, spacing=d(10))
+        self.fila_acciones.bind(minimum_height=self.fila_acciones.setter('height'))
+        self.lbl_info = Label(
+            text="Historial completo de tus movimientos.",
+            font_size="12sp",
+            color=tema.texto_secundario,
+            halign="left",
+            valign="middle",
+            size_hint_y=None,
+            height=d(24),
+        )
+        self.lbl_info.bind(
+            width=lambda w, v: setattr(w, 'text_size', (max(1, v), None)),
+            texture_size=lambda w, ts: setattr(w, 'height', max(d(22), ts[1] + d(4))),
+        )
+        self.fila_acciones.add_widget(self.lbl_info)
         
         self.btn_exportar = Button(
             text=con_icono("Exportar historial", "tray-arrow-down"),
@@ -68,24 +80,24 @@ class VistaGastos(ScrollView):
             background_normal="",
             background_down="",
             background_color=[0, 0, 0, 0],
-            size_hint=(None, 1),
-            width=d(160)
+            size_hint=(None, None),
+            size=(d(164), d(38))
         )
         self.btn_exportar.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w), state=lambda w, *a: self._redibujar_btn_contorno(w))
         self.btn_exportar.bind(on_release=lambda *a: self._exportar())
-        fila_acciones.add_widget(self.btn_exportar)
-        contenedor.add_widget(fila_acciones)
+        self.fila_acciones.add_widget(self.btn_exportar)
+        contenedor.add_widget(self.fila_acciones)
         
         # 2. Tarjeta Principal: Todas las transacciones
         self.tarjeta = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(14), size_hint_y=None)
         self.tarjeta.bind(minimum_height=self.tarjeta.setter('height'))
         
-        fila_t = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(28))
-        self.lbl_t = Label(text="[b]Todas las transacciones[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left")
+        fila_t = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(28), spacing=d(8))
+        self.lbl_t = Label(text="[b]Todas las transacciones[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left", valign="middle", shorten=True, shorten_from="right")
         self.lbl_t.bind(size=self.lbl_t.setter('text_size'))
         fila_t.add_widget(self.lbl_t)
         
-        self.lbl_conteo = Label(text=f"{len(estado.gastos)} movimientos", font_size="12sp", color=tema.texto_atenuado, size_hint=(None, 1), width=d(120), halign="right")
+        self.lbl_conteo = Label(text=f"{len(estado.gastos)} movimientos", font_size="12sp", color=tema.texto_atenuado, size_hint=(None, 1), width=d(110), halign="right", valign="middle", shorten=True, shorten_from="right")
         self.lbl_conteo.bind(size=self.lbl_conteo.setter('text_size'))
         fila_t.add_widget(self.lbl_conteo)
         self.tarjeta.add_widget(fila_t)
@@ -129,18 +141,18 @@ class VistaGastos(ScrollView):
         
         self.tarjeta.add_widget(filtros_wrap)
         
-        tabla_wrap = TablaResponsiva(ancho_minimo=680)
+        self.tabla_wrap = tabla_wrap = TablaResponsiva(ancho_minimo=740)
         # Encabezado de Columnas
-        self.enc = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(36), padding=dpad(12, 0, 12, 0))
+        self.enc = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(38), padding=dpad(12, 0, 12, 0), spacing=d(8))
         self.enc.bind(pos=lambda w, *a: self._redibujar_enc(w), size=lambda w, *a: self._redibujar_enc(w))
         
         self.celdas_enc = [
             self._crear_celda_enc("FECHA", size_hint_x=0.15),
-            self._crear_celda_enc("DESCRIPCIÓN", size_hint_x=0.32),
-            self._crear_celda_enc("CATEGORÍA", size_hint_x=0.18),
-            self._crear_celda_enc("MÉTODO", size_hint_x=0.15),
-            self._crear_celda_enc("MONTO", size_hint_x=0.12, alineacion="right"),
-            self._crear_celda_enc("ACCIONES", size_hint_x=0.08, alineacion="center")
+            self._crear_celda_enc("DESCRIPCIÓN", size_hint_x=0.34),
+            self._crear_celda_enc("CATEGORÍA", size_hint_x=0.21),
+            self._crear_celda_enc("MÉTODO", size_hint_x=0.16),
+            self._crear_celda_enc("MONTO", size_hint_x=0.14, alineacion="right"),
+            self._crear_celda_enc("ACCIONES", size_hint_x=None, alineacion="center", width=d(82), recortar=False),
         ]
         for c in self.celdas_enc:
             self.enc.add_widget(c)
@@ -164,10 +176,35 @@ class VistaGastos(ScrollView):
         self._adaptar_ancho()
 
     def _adaptar_ancho(self):
-        self.contenedor.padding = dpad(12, 12, 12, 16) if es_movil_ancho() else dpad(24, 20, 24, 24)
+        movil = es_movil_ancho()
+        self.contenedor.padding = dpad(14, 14, 14, 18) if movil else dpad(24, 20, 24, 24)
+        self.tarjeta.padding = dpad(14, 14, 14, 14) if movil else dpad(18, 16, 18, 16)
+        if movil:
+            self.fila_acciones.orientation = "vertical"
+            self.fila_acciones.spacing = d(8)
+            self.lbl_info.pos_hint = {}
+            self.btn_exportar.pos_hint = {"x": 0}
+        else:
+            self.fila_acciones.orientation = "horizontal"
+            self.fila_acciones.spacing = d(10)
+            self.lbl_info.pos_hint = {"center_y": 0.5}
+            self.btn_exportar.pos_hint = {"center_y": 0.5}
+        self.tabla_wrap._sync_ancho()
         
-    def _crear_celda_enc(self, texto, size_hint_x=0.2, alineacion="left"):
-        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_x=size_hint_x, halign=alineacion)
+    def _crear_celda_enc(self, texto, size_hint_x=0.2, alineacion="left", width=None, recortar=True):
+        extra = {"width": width} if width is not None else {}
+        lbl = Label(
+            text=texto,
+            font_size="11sp",
+            bold=True,
+            color=tema.texto_atenuado,
+            size_hint_x=size_hint_x,
+            halign=alineacion,
+            valign="middle",
+            shorten=recortar,
+            shorten_from="right",
+            **extra,
+        )
         lbl.bind(size=lbl.setter('text_size'))
         return lbl
         
@@ -304,34 +341,46 @@ class VistaGastos(ScrollView):
         visibles = filtrados[inicio:inicio + TAMANO_PAGINA]
         
         if not visibles:
-            vacio = Label(text="No hay gastos que coincidan con los filtros.", font_size="13sp", color=tema.texto_atenuado, size_hint_y=None, height=70)
+            vacio = Label(
+                text="No hay gastos que coincidan con los filtros.",
+                font_size="13sp",
+                color=tema.texto_atenuado,
+                size_hint_y=None,
+                height=d(68),
+                halign="left",
+                valign="middle",
+                padding=(d(12), 0),
+                shorten=True,
+                shorten_from="right",
+            )
+            vacio.bind(size=vacio.setter('text_size'))
             self.caja_filas.add_widget(vacio)
         
         for item in visibles:
-            fila = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(44), padding=dpad(12, 0, 12, 0))
+            fila = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(44), padding=dpad(12, 0, 12, 0), spacing=d(8))
             fila.bind(pos=lambda w, *a: self._redibujar_linea_fila(w), size=lambda w, *a: self._redibujar_linea_fila(w))
             
-            lbl_fecha = Label(text=item['fecha'], font_size="12sp", color=tema.texto_atenuado, size_hint_x=0.15, halign="left", valign="middle")
+            lbl_fecha = Label(text=item['fecha'], font_size="12sp", color=tema.texto_atenuado, size_hint_x=0.15, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_fecha.bind(size=lbl_fecha.setter('text_size'))
             fila.add_widget(lbl_fecha)
             
-            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.32, halign="left", valign="middle", shorten=True, shorten_from="right")
+            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.34, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_desc.bind(size=lbl_desc.setter('text_size'))
             fila.add_widget(lbl_desc)
             
-            lbl_cat = Label(text=item['categoria'], font_size="13sp", color=tema.texto_secundario, size_hint_x=0.18, halign="left", valign="middle", shorten=True, shorten_from="right")
+            lbl_cat = Label(text=item['categoria'], font_size="13sp", color=tema.texto_secundario, size_hint_x=0.21, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_cat.bind(size=lbl_cat.setter('text_size'))
             fila.add_widget(lbl_cat)
             
-            lbl_met = Label(text=item['metodo'], font_size="12sp", color=tema.texto_secundario, size_hint_x=0.15, halign="left", valign="middle", shorten=True, shorten_from="right")
+            lbl_met = Label(text=item['metodo'], font_size="12sp", color=tema.texto_secundario, size_hint_x=0.16, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_met.bind(size=lbl_met.setter('text_size'))
             fila.add_widget(lbl_met)
             
-            lbl_monto = Label(text=f"[b]$ {item['monto']:,.2f}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.12, halign="right", valign="middle")
+            lbl_monto = Label(text=f"[b]$ {item['monto']:,.2f}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.14, halign="right", valign="middle", shorten=True, shorten_from="right")
             lbl_monto.bind(size=lbl_monto.setter('text_size'))
             fila.add_widget(lbl_monto)
             
-            fila.add_widget(crear_acciones(lambda it=item: self._abrir_editar(it), lambda it=item: self._confirmar_eliminar(it), size_hint_x=0.08))
+            fila.add_widget(crear_acciones(lambda it=item: self._abrir_editar(it), lambda it=item: self._confirmar_eliminar(it), size_hint_x=None, width=d(82)))
             
             self._redibujar_linea_fila(fila)
             self.caja_filas.add_widget(fila)

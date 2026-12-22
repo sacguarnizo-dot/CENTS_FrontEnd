@@ -19,14 +19,39 @@ from estado_app import estado
 from iconos import con_icono, glifo
 from efectos import aplicar_efecto_boton
 from responsivo import d, dpad, es_movil_ancho, es_pantalla_chica, enlazar_responsivo
-from servicios.config import obtener_api_url
 from componentes.tarjetas import TarjetaBase, BotonPrimario, EntradaTexto, AvatarCircular, BotonPildora
-from componentes.servidor_modal import ModalServidorAPI
+from componentes.menu_filtro import abrir_menu
 from pantallas.paneles_configuracion import PanelNotificaciones, PanelPrivacidad
+import i18n
 
-# Opciones de apariencia (texto + icono). Se comparan por igualdad, por eso son constantes.
+# Opciones de moneda, idioma y apariencia.
+OPCIONES_MONEDA = [
+    ("USD ($)", "USD ($) · Dólar"),
+    ("EUR (€)", "EUR (€) · Euro"),
+    ("MXN (Peso)", "MXN (Peso) · Peso"),
+]
+OPCIONES_IDIOMA = [
+    ("Español (ES)", "Español (ES)"),
+    ("English (EN)", "English (EN)"),
+]
 TEMA_CLARO = con_icono("Claro", "weather-sunny")
 TEMA_OSCURO = con_icono("Oscuro", "weather-night")
+
+
+def _normalizar_moneda(valor):
+    texto = str(valor or "USD ($)").strip()
+    codigo = texto.split(" ")[0].upper()
+    for op, _ in OPCIONES_MONEDA:
+        if op.split(" ")[0].upper() == codigo:
+            return op
+    return "USD ($)"
+
+
+def _normalizar_idioma(valor):
+    texto = str(valor or "Español (ES)").strip()
+    if texto.lower().startswith("en"):
+        return "English (EN)"
+    return "Español (ES)"
 
 class BotonSubPestana(ButtonBehavior, BoxLayout):
     es_activo = BooleanProperty(False)
@@ -130,8 +155,8 @@ class VistaConfiguracion(ScrollView):
     def __init__(self, al_aplicar=None, **kwargs):
         super().__init__(do_scroll_x=False, **kwargs)
         self.al_aplicar = al_aplicar
-        self.moneda_seleccionada = estado.usuario_actual.get("moneda", "USD ($)")
-        self.idioma_seleccionado = estado.usuario_actual.get("idioma", "Español (ES)")
+        self.moneda_seleccionada = _normalizar_moneda(estado.usuario_actual.get("moneda", "USD ($)"))
+        self.idioma_seleccionado = _normalizar_idioma(estado.usuario_actual.get("idioma", "Español (ES)"))
         self.tema_seleccionado = TEMA_CLARO if tema.modo == "claro" else TEMA_OSCURO
         self.etiquetas_campo = []
         self._construir_ui()
@@ -226,39 +251,79 @@ class VistaConfiguracion(ScrollView):
         self.tarjeta1.add_widget(self.fila_campos)
         estado.bind(usuario_actual=self._refrescar_datos)
         
-        # Moneda e Idioma con BotonPildora
+        # Moneda (desplegable + píldoras con selección activa en azul) e Idioma (Español / English)
         self.fila_pildoras = GridLayout(cols=1 if chico else 2, spacing=d(14), size_hint_y=None)
         self.fila_pildoras.bind(minimum_height=self.fila_pildoras.setter('height'))
-        
-        cols_opc = 2 if Window.width < d(440) else 3
-        col_mon = BoxLayout(orientation="vertical", spacing=d(6), size_hint_y=None)
+
+        # --- MONEDA ---
+        col_mon = BoxLayout(orientation="vertical", spacing=d(8), size_hint_y=None)
         col_mon.bind(minimum_height=col_mon.setter('height'))
         col_mon.add_widget(self._crear_etiqueta("MONEDA"))
-        self.fila_mon_btn = GridLayout(cols=cols_opc, spacing=d(8), size_hint_y=None)
+
+        self.btn_drop_mon = self._crear_selector_desplegable(
+            self.moneda_seleccionada,
+            lambda *a: abrir_menu(
+                self.btn_drop_mon,
+                OPCIONES_MONEDA,
+                self.moneda_seleccionada,
+                self._seleccionar_moneda,
+                ancho=220,
+            ),
+        )
+        col_mon.add_widget(self.btn_drop_mon)
+
+        cols_mon = 2 if Window.width < d(420) else 3
+        self.fila_mon_btn = GridLayout(
+            cols=cols_mon,
+            spacing=d(8),
+            size_hint_y=None,
+            row_default_height=d(40),
+            row_force_default=True,
+        )
         self.fila_mon_btn.bind(minimum_height=self.fila_mon_btn.setter('height'))
         self.botones_mon = []
-        for m in ["USD ($)", "EUR (€)", "MXN (Peso)"]:
-            b = BotonPildora(texto=m, activo=(m == self.moneda_seleccionada))
+        for m, _etq in OPCIONES_MONEDA:
+            b = BotonPildora(texto=m, activo=(m == self.moneda_seleccionada), size_hint_y=None, height=d(40))
             b.bind(on_release=lambda btn, cur=m: self._seleccionar_moneda(cur))
             self.botones_mon.append((b, m))
             self.fila_mon_btn.add_widget(b)
         col_mon.add_widget(self.fila_mon_btn)
         self.fila_pildoras.add_widget(col_mon)
-        
-        col_idm = BoxLayout(orientation="vertical", spacing=d(6), size_hint_y=None)
+
+        # --- IDIOMA ---
+        col_idm = BoxLayout(orientation="vertical", spacing=d(8), size_hint_y=None)
         col_idm.bind(minimum_height=col_idm.setter('height'))
         col_idm.add_widget(self._crear_etiqueta("IDIOMA"))
-        self.fila_idm_btn = GridLayout(cols=cols_opc, spacing=d(8), size_hint_y=None)
+
+        self.btn_drop_idm = self._crear_selector_desplegable(
+            self.idioma_seleccionado,
+            lambda *a: abrir_menu(
+                self.btn_drop_idm,
+                OPCIONES_IDIOMA,
+                self.idioma_seleccionado,
+                self._seleccionar_idioma,
+                ancho=220,
+            ),
+        )
+        col_idm.add_widget(self.btn_drop_idm)
+
+        self.fila_idm_btn = GridLayout(
+            cols=2,
+            spacing=d(8),
+            size_hint_y=None,
+            row_default_height=d(40),
+            row_force_default=True,
+        )
         self.fila_idm_btn.bind(minimum_height=self.fila_idm_btn.setter('height'))
         self.botones_idm = []
-        for l in ["Español (ES)", "English (EN)", "Português (PT)"]:
-            b = BotonPildora(texto=l, activo=(l == self.idioma_seleccionado))
+        for l, _etq in OPCIONES_IDIOMA:
+            b = BotonPildora(texto=l, activo=(l == self.idioma_seleccionado), size_hint_y=None, height=d(40))
             b.bind(on_release=lambda btn, lng=l: self._seleccionar_idioma(lng))
             self.botones_idm.append((b, l))
             self.fila_idm_btn.add_widget(b)
         col_idm.add_widget(self.fila_idm_btn)
         self.fila_pildoras.add_widget(col_idm)
-        
+
         self.tarjeta1.add_widget(self.fila_pildoras)
         contenido_der.add_widget(self.tarjeta1)
         
@@ -284,32 +349,6 @@ class VistaConfiguracion(ScrollView):
             fila_tema.add_widget(b)
         self.tarjeta2.add_widget(fila_tema)
         contenido_der.add_widget(self.tarjeta2)
-
-        # Tarjeta 3: Conexión al servidor (especialmente útil desde celular)
-        self.tarjeta_srv = TarjetaBase(orientation="vertical", padding=dpad(18, 16, 18, 16), spacing=d(10), size_hint_y=None)
-        self.tarjeta_srv.bind(minimum_height=self.tarjeta_srv.setter('height'))
-        self.lbl_srv_t = Label(text="[b]Conexión al servidor[/b]", markup=True, font_size="16sp", color=tema.texto_principal, halign="left", valign="top", size_hint_y=None, height=d(22))
-        self.lbl_srv_t.bind(size=self.lbl_srv_t.setter('text_size'))
-        self.lbl_srv_s = Label(text=f"Servidor actual: {obtener_api_url()}", font_size="12sp", color=tema.texto_atenuado, halign="left", valign="middle", size_hint_y=None, height=d(20), shorten=True, shorten_from="right")
-        self.lbl_srv_s.bind(size=self.lbl_srv_s.setter('text_size'))
-        self.btn_srv = Button(
-            text="Configurar URL del servidor",
-            font_size="13sp",
-            bold=True,
-            color=tema.primario,
-            background_normal="",
-            background_down="",
-            background_color=[0, 0, 0, 0],
-            size_hint=(None, None),
-            size=(d(210), d(38)),
-        )
-        self.btn_srv.bind(pos=lambda w, *a: self._redibujar_btn_contorno(w), size=lambda w, *a: self._redibujar_btn_contorno(w), state=lambda w, *a: self._redibujar_btn_contorno(w))
-        self.btn_srv.bind(on_release=lambda *a: ModalServidorAPI(al_guardar=lambda url: setattr(self.lbl_srv_s, "text", f"Servidor actual: {url}")).open())
-        self._redibujar_btn_contorno(self.btn_srv)
-        self.tarjeta_srv.add_widget(self.lbl_srv_t)
-        self.tarjeta_srv.add_widget(self.lbl_srv_s)
-        self.tarjeta_srv.add_widget(self.btn_srv)
-        contenido_der.add_widget(self.tarjeta_srv)
         
         # Botón Guardar
         self.btn_guardar = BotonPrimario(text="Guardar cambios", size_hint=(None, None), size=(d(160), d(44)))
@@ -339,9 +378,45 @@ class VistaConfiguracion(ScrollView):
             self.tarjeta_sub.width = d(230)
         self.fila_campos.cols = 1 if chico else 2
         self.fila_pildoras.cols = 1 if chico else 2
-        cols_opc = 2 if Window.width < d(440) else 3
-        self.fila_mon_btn.cols = cols_opc
-        self.fila_idm_btn.cols = cols_opc
+        self.fila_mon_btn.cols = 2 if Window.width < d(420) else 3
+        self.fila_idm_btn.cols = 2
+        self.fila_mon_btn.row_default_height = d(40)
+        self.fila_idm_btn.row_default_height = d(40)
+        self.fila_mon_btn.do_layout()
+        self.fila_idm_btn.do_layout()
+
+    def _crear_selector_desplegable(self, texto_actual, al_abrir):
+        b = Button(
+            text=con_icono(texto_actual, "chevron-down", derecha=True),
+            markup=True,
+            font_size="13sp",
+            bold=True,
+            color=tema.texto_principal,
+            background_normal="",
+            background_down="",
+            background_color=[0, 0, 0, 0],
+            size_hint=(1, None),
+            height=d(42),
+            halign="left",
+            valign="middle",
+            padding=dpad(14, 0, 12, 0),
+        )
+        b.bind(size=lambda w, *a: setattr(w, "text_size", (max(1, w.width - d(24)), max(1, w.height))))
+        b.bind(pos=self._redibujar_selector, size=self._redibujar_selector, state=self._redibujar_selector)
+        b.bind(on_release=al_abrir)
+        self._redibujar_selector(b)
+        return b
+
+    def _redibujar_selector(self, w, *_args):
+        w.canvas.before.clear()
+        with w.canvas.before:
+            if w.state == "down":
+                Color(*tema.fondo_resaltado)
+            else:
+                Color(*tema.fondo_entrada)
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(8)])
+            Color(*tema.primario)
+            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1.1)
         
     def _crear_etiqueta(self, texto):
         lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
@@ -369,15 +444,34 @@ class VistaConfiguracion(ScrollView):
             Color(*tema.borde)
             Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 8), width=1)
             
-    def _seleccionar_moneda(self, moneda):
-        self.moneda_seleccionada = moneda
+    def _seleccionar_moneda(self, moneda, aplicar=True):
+        self.moneda_seleccionada = _normalizar_moneda(moneda)
+        self.btn_drop_mon.text = con_icono(self.moneda_seleccionada, "chevron-down", derecha=True)
         for b, m in self.botones_mon:
-            b.activo = (m == moneda)
-            
-    def _seleccionar_idioma(self, idioma):
-        self.idioma_seleccionado = idioma
+            b.activo = (m == self.moneda_seleccionada)
+            b._actualizar_fondo()
+        if aplicar:
+            self._aplicar_preferencias_en_vivo()
+
+    def _seleccionar_idioma(self, idioma, aplicar=True):
+        self.idioma_seleccionado = _normalizar_idioma(idioma)
+        self.btn_drop_idm.text = con_icono(self.idioma_seleccionado, "chevron-down", derecha=True)
         for b, l in self.botones_idm:
-            b.activo = (l == idioma)
+            b.activo = (l == self.idioma_seleccionado)
+            b._actualizar_fondo()
+        if aplicar:
+            self._aplicar_preferencias_en_vivo()
+
+    def _aplicar_preferencias_en_vivo(self):
+        """Aplica moneda e idioma al instante en toda la aplicación y actualiza el estado."""
+        estado.actualizar_preferencias(self.moneda_seleccionada, self.idioma_seleccionado, tema.modo)
+        if self.al_aplicar:
+            try:
+                self.al_aplicar(mostrar_aviso_guardado=False)
+            except TypeError:
+                self.al_aplicar()
+        else:
+            i18n.aplicar_ajustes(self.idioma_seleccionado, self.moneda_seleccionada)
             
     def _seleccionar_tema(self, opcion_tema):
         self.tema_seleccionado = opcion_tema
@@ -406,6 +500,10 @@ class VistaConfiguracion(ScrollView):
             lbl.color = tema.texto_atenuado
         self.campo_nombre.actualizar_tema()
         self.campo_correo.actualizar_tema()
+        self.btn_drop_mon.color = tema.texto_principal
+        self._redibujar_selector(self.btn_drop_mon)
+        self.btn_drop_idm.color = tema.texto_principal
+        self._redibujar_selector(self.btn_drop_idm)
         for b, m in self.botones_mon:
             b.activo = (m == self.moneda_seleccionada)
             b._actualizar_fondo()
@@ -414,10 +512,6 @@ class VistaConfiguracion(ScrollView):
             b._actualizar_fondo()
         self.lbl_c2_t.color = tema.texto_principal
         self.lbl_c2_s.color = tema.texto_atenuado
-        self.lbl_srv_t.color = tema.texto_principal
-        self.lbl_srv_s.color = tema.texto_atenuado
-        self._redibujar_btn_contorno(self.btn_srv)
-        self.btn_srv.color = tema.primario
         for b, t in self.botones_tema:
             b.activo = (t == self.tema_seleccionado)
             b._actualizar_fondo()
@@ -432,19 +526,28 @@ class VistaConfiguracion(ScrollView):
         self.campo_correo.establecer_texto(str(u.get("correo") or ""))
         self.avatar_foto.establecer_texto((u.get("iniciales") or "U")[:2])
         self.avatar_foto.establecer_foto(u.get("foto") or "")
+        mon = _normalizar_moneda(u.get("moneda", "USD ($)"))
+        idm = _normalizar_idioma(u.get("idioma", "Español (ES)"))
+        if mon != self.moneda_seleccionada:
+            self._seleccionar_moneda(mon, aplicar=False)
+        if idm != self.idioma_seleccionado:
+            self._seleccionar_idioma(idm, aplicar=False)
         
     def tiene_cambios_pendientes(self):
         u = estado.usuario_actual
-        return self.moneda_seleccionada != u.get("moneda", "USD ($)") or self.idioma_seleccionado != u.get("idioma", "Español (ES)")
+        return self.moneda_seleccionada != _normalizar_moneda(u.get("moneda", "USD ($)")) or self.idioma_seleccionado != _normalizar_idioma(u.get("idioma", "Español (ES)"))
         
     def descartar_cambios(self):
         """Vuelve las selecciones de moneda e idioma a lo último que se guardó."""
         u = estado.usuario_actual
-        self._seleccionar_moneda(u.get("moneda", "USD ($)"))
-        self._seleccionar_idioma(u.get("idioma", "Español (ES)"))
+        self._seleccionar_moneda(u.get("moneda", "USD ($)"), aplicar=False)
+        self._seleccionar_idioma(u.get("idioma", "Español (ES)"), aplicar=False)
         
     def guardar(self):
         """Guarda moneda e idioma y los aplica a toda la app; nombre, correo y foto se editan desde el perfil."""
         estado.actualizar_preferencias(self.moneda_seleccionada, self.idioma_seleccionado, tema.modo)
         if self.al_aplicar:
-            self.al_aplicar()
+            try:
+                self.al_aplicar(mostrar_aviso_guardado=True)
+            except TypeError:
+                self.al_aplicar()

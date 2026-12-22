@@ -16,7 +16,7 @@ from iconos import con_icono, texto_variacion
 from utilidades import MESES_ABREV
 from componentes.tarjetas import TarjetaBase, TarjetaMetrica
 from componentes.graficos import ContenedorGraficoDonut, WidgetGraficoBarras
-from responsivo import TablaResponsiva, d, dpad, enlazar_responsivo
+from responsivo import TablaResponsiva, d, dpad, es_movil_ancho, enlazar_responsivo
 
 class VistaInicio(ScrollView):
     al_ver_todos_los_gastos = ObjectProperty(None)
@@ -115,8 +115,17 @@ class VistaInicio(ScrollView):
         self.tarjeta_tabla = TarjetaBase(orientation="vertical", padding=dpad(18, 14, 18, 14), spacing=d(12), size_hint_y=None)
         self.tarjeta_tabla.bind(minimum_height=self.tarjeta_tabla.setter('height'))
         
-        enc_t = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(32))
-        self.lbl_tt = Label(text="[b]Últimos movimientos[/b]", markup=True, font_size="15sp", color=tema.texto_principal, halign="left")
+        enc_t = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(32), spacing=d(8))
+        self.lbl_tt = Label(
+            text="[b]Últimos movimientos[/b]",
+            markup=True,
+            font_size="15sp",
+            color=tema.texto_principal,
+            halign="left",
+            valign="middle",
+            shorten=True,
+            shorten_from="right",
+        )
         self.lbl_tt.bind(size=self.lbl_tt.setter('text_size'))
         enc_t.add_widget(self.lbl_tt)
         
@@ -126,27 +135,32 @@ class VistaInicio(ScrollView):
             font_size="13sp",
             bold=True,
             color=tema.primario,
+            background_normal="",
+            background_down="",
             background_color=[0, 0, 0, 0],
             size_hint=(None, 1),
-            width=d(104)
+            width=d(112),
+            halign="right",
+            valign="middle",
         )
+        self.btn_ver_todos.bind(texture_size=lambda w, ts: setattr(w, "width", max(d(104), ts[0] + d(12))))
         self.btn_ver_todos.bind(on_release=lambda *a: self.ver_todos())
         enc_t.add_widget(self.btn_ver_todos)
         self.tarjeta_tabla.add_widget(enc_t)
         
-        tabla_wrap = TablaResponsiva(ancho_minimo=560)
+        self.tabla_wrap = tabla_wrap = TablaResponsiva(ancho_minimo=520)
         # Encabezado de la tabla
-        self.enc_col = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(34), padding=dpad(12, 0, 12, 0))
+        self.enc_col = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(36), padding=dpad(12, 0, 12, 0), spacing=d(8))
         with self.enc_col.canvas.before:
             Color(*tema.fondo_sutil)
             RoundedRectangle(pos=self.enc_col.pos, size=self.enc_col.size, radius=[d(6)])
         self.enc_col.bind(pos=lambda w, *a: self._redibujar_enc_col(w), size=lambda w, *a: self._redibujar_enc_col(w))
         
         self.celdas_enc = [
-            self._crear_celda_enc("DESCRIPCIÓN", size_hint_x=0.4),
-            self._crear_celda_enc("CATEGORÍA", size_hint_x=0.25),
-            self._crear_celda_enc("FECHA", size_hint_x=0.2),
-            self._crear_celda_enc("MONTO", size_hint_x=0.15, alineacion="right")
+            self._crear_celda_enc("DESCRIPCIÓN", size_hint_x=0.38),
+            self._crear_celda_enc("CATEGORÍA", size_hint_x=0.24),
+            self._crear_celda_enc("FECHA", size_hint_x=0.20),
+            self._crear_celda_enc("MONTO", size_hint_x=0.18, alineacion="right")
         ]
         for c in self.celdas_enc:
             self.enc_col.add_widget(c)
@@ -166,6 +180,7 @@ class VistaInicio(ScrollView):
 
     def _adaptar_ancho(self):
         w = Window.width
+        movil = es_movil_ancho()
         if w < d(560):
             self.fila_kpi.cols = 1
             self.fila_graficos.cols = 1
@@ -178,9 +193,21 @@ class VistaInicio(ScrollView):
             self.fila_kpi.cols = 4
             self.fila_graficos.cols = 2
             self.contenedor.padding = dpad(24, 20, 24, 24)
+        self.tarjeta_tabla.padding = dpad(12, 12, 12, 14) if movil else dpad(18, 14, 18, 14)
+        self.tabla_wrap._sync_ancho()
         
     def _crear_celda_enc(self, texto, size_hint_x=0.25, alineacion="left"):
-        lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_x=size_hint_x, halign=alineacion)
+        lbl = Label(
+            text=texto,
+            font_size="11sp",
+            bold=True,
+            color=tema.texto_atenuado,
+            size_hint_x=size_hint_x,
+            halign=alineacion,
+            valign="middle",
+            shorten=True,
+            shorten_from="right",
+        )
         lbl.bind(size=lbl.setter('text_size'))
         tema.bind(texto_atenuado=lambda *a, l=lbl: setattr(l, 'color', tema.texto_atenuado))
         return lbl
@@ -189,35 +216,37 @@ class VistaInicio(ScrollView):
         w.canvas.before.clear()
         with w.canvas.before:
             Color(*tema.fondo_sutil)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[6])
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(6)])
             
     def _cargar_filas(self):
         self.caja_filas.clear_widgets()
         recientes = estado.gastos[:5]
         for item in recientes:
-            fila = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(44), padding=dpad(12, 0, 12, 0))
+            fila = BoxLayout(orientation="horizontal", size_hint_y=None, height=d(44), padding=dpad(12, 0, 12, 0), spacing=d(8))
             with fila.canvas.before:
                 Color(*tema.borde_claro)
                 Line(points=[fila.x, fila.y, fila.x + fila.width, fila.y], width=1)
             fila.bind(pos=lambda w, *a: self._redibujar_linea_fila(w), size=lambda w, *a: self._redibujar_linea_fila(w))
             
-            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.4, halign="left", valign="middle", shorten=True, shorten_from="right")
+            lbl_desc = Label(text=f"[b]{item['descripcion']}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.38, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_desc.bind(size=lbl_desc.setter('text_size'))
             fila.add_widget(lbl_desc)
             
-            lbl_cat = Label(text=item['categoria'], font_size="13sp", color=tema.texto_secundario, size_hint_x=0.25, halign="left", valign="middle", shorten=True, shorten_from="right")
+            lbl_cat = Label(text=item['categoria'], font_size="13sp", color=tema.texto_secundario, size_hint_x=0.24, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_cat.bind(size=lbl_cat.setter('text_size'))
             fila.add_widget(lbl_cat)
             
-            lbl_fecha = Label(text=item['fecha'], font_size="12sp", color=tema.texto_atenuado, size_hint_x=0.2, halign="left", valign="middle")
+            lbl_fecha = Label(text=item['fecha'], font_size="12sp", color=tema.texto_atenuado, size_hint_x=0.20, halign="left", valign="middle", shorten=True, shorten_from="right")
             lbl_fecha.bind(size=lbl_fecha.setter('text_size'))
             fila.add_widget(lbl_fecha)
             
-            lbl_monto = Label(text=f"[b]$ {item['monto']:,.2f}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.15, halign="right", valign="middle")
+            lbl_monto = Label(text=f"[b]$ {item['monto']:,.2f}[/b]", markup=True, font_size="13sp", color=tema.texto_principal, size_hint_x=0.18, halign="right", valign="middle", shorten=True, shorten_from="right")
             lbl_monto.bind(size=lbl_monto.setter('text_size'))
             fila.add_widget(lbl_monto)
             
             self.caja_filas.add_widget(fila)
+        if hasattr(self, "tabla_wrap"):
+            self.tabla_wrap.scroll_x = 0
             
     def _redibujar_linea_fila(self, w):
         w.canvas.before.clear()

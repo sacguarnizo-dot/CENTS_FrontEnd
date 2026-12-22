@@ -13,7 +13,7 @@ from kivy.graphics import Color, RoundedRectangle, Rectangle, Line
 from kivy.properties import StringProperty, BooleanProperty, ObjectProperty
 from kivymd.icon_definitions import md_icons
 from tema import tema
-from iconos import con_icono
+from iconos import con_icono, glifo
 from efectos import aplicar_efecto_boton
 from estado_app import estado
 from componentes.tarjetas import AvatarCircular
@@ -92,6 +92,7 @@ class MenuLateral(BoxLayout):
     """Barra lateral fija de navegación."""
     al_navegar = ObjectProperty(None)
     al_mostrar_consejos = ObjectProperty(None)
+    al_cerrar = ObjectProperty(None)
     
     def __init__(self, ancho=250, **kwargs):
         super().__init__(
@@ -103,6 +104,7 @@ class MenuLateral(BoxLayout):
             **kwargs
         )
         self.botones_menu = {}
+        self._modo_drawer = False
         self.bind(pos=self._actualizar_fondo, size=self._actualizar_fondo)
         tema.enlazar_modo(self._actualizar_fondo)
         self._construir_ui()
@@ -137,6 +139,23 @@ class MenuLateral(BoxLayout):
         )
         self.lbl_cents.bind(size=self.lbl_cents.setter('text_size'))
         caja_logo.add_widget(self.lbl_cents)
+
+        self.btn_cerrar = Button(
+            text=glifo("chevron-left"),
+            font_name="Icons",
+            font_size="20sp",
+            color=tema.texto_secundario,
+            background_normal="",
+            background_down="",
+            background_color=[0, 0, 0, 0],
+            size_hint=(None, None),
+            size=(d(34), d(34)),
+            pos_hint={"center_y": 0.5},
+        )
+        self.btn_cerrar.bind(pos=self._redibujar_btn_cerrar, size=self._redibujar_btn_cerrar, state=self._redibujar_btn_cerrar)
+        self.btn_cerrar.bind(on_release=lambda *a: self.manejar_cerrar())
+        self._redibujar_btn_cerrar(self.btn_cerrar)
+        caja_logo.add_widget(self.btn_cerrar)
         self.add_widget(caja_logo)
         
         # 2. Encabezado de Sección: MENÚ PRINCIPAL
@@ -257,6 +276,28 @@ class MenuLateral(BoxLayout):
                 Color(*tema.borde)
                 Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 12), width=1)
                 
+    def _redibujar_btn_cerrar(self, w, *_args):
+        w.canvas.before.clear()
+        with w.canvas.before:
+            if w.state == "down":
+                Color(*tema.fondo_resaltado)
+            else:
+                Color(*tema.fondo_sutil)
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(8)])
+            Color(*tema.borde)
+            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1)
+
+    def establecer_modo_drawer(self, es_drawer):
+        self._modo_drawer = bool(es_drawer)
+        self.btn_cerrar.text = glifo("close" if self._modo_drawer else "chevron-left")
+        self.btn_cerrar.font_size = "18sp" if self._modo_drawer else "20sp"
+        self.btn_cerrar.color = tema.texto_principal if self._modo_drawer else tema.texto_secundario
+        self._redibujar_btn_cerrar(self.btn_cerrar)
+
+    def manejar_cerrar(self):
+        if self.al_cerrar:
+            self.al_cerrar()
+
     def refrescar_consejo(self):
         cargar_consejo_diario_async(lambda c: setattr(self.txt_consejo, "text", c.get("contenido") or self.txt_consejo.text))
 
@@ -277,6 +318,8 @@ class MenuLateral(BoxLayout):
         self._actualizar_fondo()
         self.lbl_cents.color = tema.texto_principal
         self.lbl_sec.color = tema.texto_atenuado
+        self.btn_cerrar.color = tema.texto_principal if self._modo_drawer else tema.texto_secundario
+        self._redibujar_btn_cerrar(self.btn_cerrar)
         for btn in self.botones_menu.values():
             btn._actualizar_fondo()
         self._redibujar_tarjeta_consejo(self.tarjeta_consejo)

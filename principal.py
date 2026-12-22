@@ -93,6 +93,7 @@ class AplicacionCents(MDApp):
                 usuario = (resp or {}).get("usuario") or guardada.get("usuario") or {}
                 sesion.guardar(guardada["token"], usuario)
                 estado.cargar_usuario(usuario)
+                self.portal.aplicar_ajustes_globales(mostrar_aviso_guardado=False)
                 activar_datos(estado, guardada["token"])
                 sm.current = "portal_principal"
             except Exception as e:
