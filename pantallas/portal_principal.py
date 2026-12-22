@@ -7,11 +7,12 @@ y el conmutador de pantallas y modales.
 from kivy.core.window import Window
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivy.uix.modalview import ModalView
-from kivy.graphics import Color, Rectangle
+from kivy.graphics import Color, Rectangle, Line
 from tema import tema
 from estado_app import estado
 from iconos import con_icono
@@ -88,6 +89,29 @@ class PantallaPortalPrincipal(Screen):
         self.barra_superior.al_click_perfil = lambda: self.navegar_a("perfil")
         self.barra_superior.al_click_menu = self._abrir_o_expandir_menu
         panel_derecho.add_widget(self.barra_superior)
+
+        # Indicador discreto de estado offline / cola de sincronización (oculto cuando todo está al día)
+        self._sync_estado = (True, 0, False)
+        self.barra_sync = Button(
+            text="",
+            markup=True,
+            font_size="11sp",
+            bold=True,
+            color=tema.advertencia,
+            background_normal="",
+            background_down="",
+            background_color=[0, 0, 0, 0],
+            size_hint_y=None,
+            height=0,
+            opacity=0,
+            disabled=True,
+            halign="center",
+            valign="middle",
+        )
+        self.barra_sync.bind(size=lambda w, *a: setattr(w, "text_size", (max(1, w.width - d(16)), max(1, w.height))))
+        self.barra_sync.bind(pos=self._redibujar_barra_sync, size=self._redibujar_barra_sync)
+        self.barra_sync.bind(on_release=lambda *a: self._reintentar_sync())
+        panel_derecho.add_widget(self.barra_sync)
         
         # Contenedor de la vista activa
         self.contenedor_vistas = BoxLayout(orientation="vertical")
@@ -130,6 +154,60 @@ class PantallaPortalPrincipal(Screen):
             self.barra_lateral.refrescar_consejo()
         if "perfil" in getattr(self, "vistas", {}):
             self.vistas["perfil"].refrescar_perfil()
+
+    def _redibujar_barra_sync(self, w, *_args):
+        w.canvas.before.clear()
+        if w.height <= 0 or w.opacity <= 0:
+            return
+        en_linea, pendientes, sincronizando = self._sync_estado
+        if sincronizando:
+            bg, fg = tema.fondo_resaltado, tema.primario
+        elif not en_linea:
+            bg, fg = tema.advertencia_fondo, tema.advertencia
+        elif pendientes > 0:
+            bg, fg = tema.advertencia_fondo, tema.advertencia
+        else:
+            return
+        w.color = fg
+        with w.canvas.before:
+            Color(*bg)
+            Rectangle(pos=w.pos, size=w.size)
+            Color(*tema.borde)
+            Line(points=[w.x, w.y, w.x + w.width, w.y], width=1)
+
+    def actualizar_estado_sync(self, en_linea=True, pendientes=0, sincronizando=False):
+        """Muestra u oculta el indicador discreto de modo sin conexión / cambios pendientes."""
+        self._sync_estado = (bool(en_linea), int(pendientes or 0), bool(sincronizando))
+        en_linea, pendientes, sincronizando = self._sync_estado
+        if sincronizando:
+            texto = con_icono(
+                f"Sincronizando cambios pendientes ({pendientes})..." if pendientes else "Sincronizando...",
+                "sync",
+            )
+            visible = True
+        elif not en_linea and pendientes > 0:
+            texto = con_icono(f"Sin conexión · Pendiente de sincronizar ({pendientes})", "cloud-off-outline")
+            visible = True
+        elif not en_linea:
+            texto = con_icono("Sin conexión · Mostrando datos locales", "cloud-off-outline")
+            visible = True
+        elif pendientes > 0:
+            texto = con_icono(f"Pendiente de sincronizar ({pendientes})", "cloud-upload-outline")
+            visible = True
+        else:
+            texto = ""
+            visible = False
+
+        self.barra_sync.text = texto
+        self.barra_sync.height = d(28) if visible else 0
+        self.barra_sync.opacity = 1 if visible else 0
+        self.barra_sync.disabled = not visible
+        self._redibujar_barra_sync(self.barra_sync)
+
+    def _reintentar_sync(self):
+        sync = getattr(estado, "sincronizador", None)
+        if sync is not None and hasattr(sync, "reintentar_conexion"):
+            sync.reintentar_conexion()
 
     def _redibujar_raiz(self, w):
         w.canvas.before.clear()
@@ -238,6 +316,8 @@ class PantallaPortalPrincipal(Screen):
             self.barra_lateral.actualizar_tema()
         if hasattr(self, 'barra_superior') and self.barra_superior:
             self.barra_superior.actualizar_tema()
+        if hasattr(self, 'barra_sync') and self.barra_sync:
+            self._redibujar_barra_sync(self.barra_sync)
         if hasattr(self, 'vistas'):
             for nombre, vista in self.vistas.items():
                 if hasattr(vista, 'actualizar_tema'):

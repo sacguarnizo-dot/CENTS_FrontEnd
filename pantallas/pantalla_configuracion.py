@@ -20,7 +20,6 @@ from iconos import con_icono, glifo
 from efectos import aplicar_efecto_boton
 from responsivo import d, dpad, es_movil_ancho, es_pantalla_chica, enlazar_responsivo
 from componentes.tarjetas import TarjetaBase, BotonPrimario, EntradaTexto, AvatarCircular, BotonPildora
-from componentes.menu_filtro import abrir_menu
 from pantallas.paneles_configuracion import PanelNotificaciones, PanelPrivacidad
 import i18n
 
@@ -251,7 +250,7 @@ class VistaConfiguracion(ScrollView):
         self.tarjeta1.add_widget(self.fila_campos)
         estado.bind(usuario_actual=self._refrescar_datos)
         
-        # Moneda (desplegable + píldoras con selección activa en azul) e Idioma (Español / English)
+        # Moneda (píldoras con selección activa en azul) e Idioma (Español / English)
         self.fila_pildoras = GridLayout(cols=1 if chico else 2, spacing=d(14), size_hint_y=None)
         self.fila_pildoras.bind(minimum_height=self.fila_pildoras.setter('height'))
 
@@ -259,18 +258,6 @@ class VistaConfiguracion(ScrollView):
         col_mon = BoxLayout(orientation="vertical", spacing=d(8), size_hint_y=None)
         col_mon.bind(minimum_height=col_mon.setter('height'))
         col_mon.add_widget(self._crear_etiqueta("MONEDA"))
-
-        self.btn_drop_mon = self._crear_selector_desplegable(
-            self.moneda_seleccionada,
-            lambda *a: abrir_menu(
-                self.btn_drop_mon,
-                OPCIONES_MONEDA,
-                self.moneda_seleccionada,
-                self._seleccionar_moneda,
-                ancho=220,
-            ),
-        )
-        col_mon.add_widget(self.btn_drop_mon)
 
         cols_mon = 2 if Window.width < d(420) else 3
         self.fila_mon_btn = GridLayout(
@@ -294,18 +281,6 @@ class VistaConfiguracion(ScrollView):
         col_idm = BoxLayout(orientation="vertical", spacing=d(8), size_hint_y=None)
         col_idm.bind(minimum_height=col_idm.setter('height'))
         col_idm.add_widget(self._crear_etiqueta("IDIOMA"))
-
-        self.btn_drop_idm = self._crear_selector_desplegable(
-            self.idioma_seleccionado,
-            lambda *a: abrir_menu(
-                self.btn_drop_idm,
-                OPCIONES_IDIOMA,
-                self.idioma_seleccionado,
-                self._seleccionar_idioma,
-                ancho=220,
-            ),
-        )
-        col_idm.add_widget(self.btn_drop_idm)
 
         self.fila_idm_btn = GridLayout(
             cols=2,
@@ -384,39 +359,6 @@ class VistaConfiguracion(ScrollView):
         self.fila_idm_btn.row_default_height = d(40)
         self.fila_mon_btn.do_layout()
         self.fila_idm_btn.do_layout()
-
-    def _crear_selector_desplegable(self, texto_actual, al_abrir):
-        b = Button(
-            text=con_icono(texto_actual, "chevron-down", derecha=True),
-            markup=True,
-            font_size="13sp",
-            bold=True,
-            color=tema.texto_principal,
-            background_normal="",
-            background_down="",
-            background_color=[0, 0, 0, 0],
-            size_hint=(1, None),
-            height=d(42),
-            halign="left",
-            valign="middle",
-            padding=dpad(14, 0, 12, 0),
-        )
-        b.bind(size=lambda w, *a: setattr(w, "text_size", (max(1, w.width - d(24)), max(1, w.height))))
-        b.bind(pos=self._redibujar_selector, size=self._redibujar_selector, state=self._redibujar_selector)
-        b.bind(on_release=al_abrir)
-        self._redibujar_selector(b)
-        return b
-
-    def _redibujar_selector(self, w, *_args):
-        w.canvas.before.clear()
-        with w.canvas.before:
-            if w.state == "down":
-                Color(*tema.fondo_resaltado)
-            else:
-                Color(*tema.fondo_entrada)
-            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(8)])
-            Color(*tema.primario)
-            Line(rounded_rectangle=(w.x, w.y, w.width, w.height, d(8)), width=1.1)
         
     def _crear_etiqueta(self, texto):
         lbl = Label(text=texto, font_size="11sp", bold=True, color=tema.texto_atenuado, size_hint_y=None, height=d(18), halign="left")
@@ -446,7 +388,6 @@ class VistaConfiguracion(ScrollView):
             
     def _seleccionar_moneda(self, moneda, aplicar=True):
         self.moneda_seleccionada = _normalizar_moneda(moneda)
-        self.btn_drop_mon.text = con_icono(self.moneda_seleccionada, "chevron-down", derecha=True)
         for b, m in self.botones_mon:
             b.activo = (m == self.moneda_seleccionada)
             b._actualizar_fondo()
@@ -455,7 +396,6 @@ class VistaConfiguracion(ScrollView):
 
     def _seleccionar_idioma(self, idioma, aplicar=True):
         self.idioma_seleccionado = _normalizar_idioma(idioma)
-        self.btn_drop_idm.text = con_icono(self.idioma_seleccionado, "chevron-down", derecha=True)
         for b, l in self.botones_idm:
             b.activo = (l == self.idioma_seleccionado)
             b._actualizar_fondo()
@@ -500,10 +440,6 @@ class VistaConfiguracion(ScrollView):
             lbl.color = tema.texto_atenuado
         self.campo_nombre.actualizar_tema()
         self.campo_correo.actualizar_tema()
-        self.btn_drop_mon.color = tema.texto_principal
-        self._redibujar_selector(self.btn_drop_mon)
-        self.btn_drop_idm.color = tema.texto_principal
-        self._redibujar_selector(self.btn_drop_idm)
         for b, m in self.botones_mon:
             b.activo = (m == self.moneda_seleccionada)
             b._actualizar_fondo()

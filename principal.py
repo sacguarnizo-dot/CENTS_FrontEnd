@@ -60,6 +60,7 @@ class AplicacionCents(MDApp):
     def build(self):
         instalar_efectos()  # hover/pulsacion animados en todos los botones (antes de crear widgets)
         i18n.instalar()  # traduccion y conversion de moneda automaticas en todos los textos
+        estado.hidratar_desde_local()
         u = estado.usuario_actual
         i18n.configurar(u.get("idioma"), u.get("moneda"))
         self.title = "CENTS - Finanzas Bajo Control"
@@ -84,23 +85,33 @@ class AplicacionCents(MDApp):
         self.portal = PantallaPortalPrincipal(name="portal_principal")
         sm.add_widget(self.portal)
         
-        # Arranca en el login; la sesión guardada solo entra si el backend está activo y valida el token
+        # Arranca en el login; si hay sesión guardada intenta validarla, o entra en modo offline si no hay red
         sm.current = "login"
         guardada = sesion.cargar()
         if guardada:
+            token = guardada.get("token")
+            usuario_local = guardada.get("usuario") or {}
             try:
-                resp = servicio_auth.verificar_sesion(guardada.get("token"))
-                usuario = (resp or {}).get("usuario") or guardada.get("usuario") or {}
-                sesion.guardar(guardada["token"], usuario)
+                resp = servicio_auth.verificar_sesion(token)
+                usuario = (resp or {}).get("usuario") or usuario_local
+                sesion.guardar(token, usuario)
                 estado.cargar_usuario(usuario)
                 self.portal.aplicar_ajustes_globales(mostrar_aviso_guardado=False)
-                activar_datos(estado, guardada["token"])
+                activar_datos(estado, token, al_estado_sync=self.portal.actualizar_estado_sync)
                 sm.current = "portal_principal"
             except Exception as e:
-                servicio_auth.cerrar_sesion()
-                sesion.limpiar()
-                msg = getattr(e, "mensaje", "El servidor backend no está activo. Inicia el servidor para continuar.")
-                Clock.schedule_once(lambda dt, m=msg: mostrar_aviso(m, "error"), 0.2)
+                if getattr(e, "es_error_red", False):
+                    # Sin conexión: conservar sesión y operar offline con datos locales de SQLite
+                    estado.cargar_usuario(usuario_local)
+                    estado.hidratar_desde_local()
+                    self.portal.aplicar_ajustes_globales(mostrar_aviso_guardado=False)
+                    activar_datos(estado, token, modo_offline=True, al_estado_sync=self.portal.actualizar_estado_sync)
+                    sm.current = "portal_principal"
+                else:
+                    servicio_auth.cerrar_sesion()
+                    sesion.limpiar()
+                    msg = getattr(e, "mensaje", "Tu sesión expiró. Inicia sesión nuevamente.")
+                    Clock.schedule_once(lambda dt, m=msg: mostrar_aviso(m, "error"), 0.2)
         
         Window.bind(on_keyboard=self._manejar_boton_atras)
         return sm

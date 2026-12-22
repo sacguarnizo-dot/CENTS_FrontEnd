@@ -152,9 +152,60 @@ class EstadoAplicacion(EventDispatcher):
     
     # ================================================================== infraestructura
     def _sync(self, operacion, datos):
-        """Avisa al back de un cambio (solo si hay sincronizador configurado)."""
+        """Persiste el estado en SQLite y avisa al sincronizador/outbox si está activo."""
+        self.guardar_en_local(operacion)
         if self.sincronizador is not None:
             self.sincronizador.enviar(operacion, datos)
+
+    def guardar_en_local(self, operacion=None):
+        """Guarda localmente colecciones y configuración en SQLite (offline-first)."""
+        try:
+            from servicios.almacen_local import almacen
+            op = str(operacion or "")
+            if not op or "gasto" in op:
+                almacen.guardar_coleccion("gastos", list(self.gastos))
+            if not op or "ingreso" in op:
+                almacen.guardar_coleccion("ingresos", list(self.ingresos))
+            if not op or "inversion_fija" in op:
+                almacen.guardar_coleccion("inversiones_renta_fija", list(self.inversiones_renta_fija))
+            if not op or "inversion_variable" in op:
+                almacen.guardar_coleccion("inversiones_renta_variable", list(self.inversiones_renta_variable))
+            if not op or "presupuesto" in op or "limite" in op:
+                almacen.guardar_coleccion("presupuestos", list(self.presupuestos))
+            if not op or "categoria" in op:
+                almacen.guardar_coleccion("categorias", list(self.categorias))
+            if not op or "perfil" in op or "config" in op:
+                almacen.guardar_config("usuario_actual", dict(self.usuario_actual))
+                almacen.guardar_config("notificaciones", dict(self.notificaciones))
+                almacen.guardar_config("tema", self.nombre_tema)
+        except Exception:
+            pass
+
+    def hidratar_desde_local(self):
+        """Carga preferencias y colecciones guardadas localmente en SQLite."""
+        try:
+            from servicios.almacen_local import almacen
+            cfg_user = almacen.cargar_config("usuario_actual")
+            if isinstance(cfg_user, dict) and cfg_user:
+                self.cargar_usuario(cfg_user)
+            cfg_notif = almacen.cargar_config("notificaciones")
+            if isinstance(cfg_notif, dict):
+                mezcla = dict(self.notificaciones)
+                for k in mezcla:
+                    if k in cfg_notif:
+                        mezcla[k] = bool(cfg_notif[k])
+                self.notificaciones = mezcla
+            cfg_tema = almacen.cargar_config("tema")
+            if isinstance(cfg_tema, str) and cfg_tema in ("claro", "oscuro"):
+                self.nombre_tema = cfg_tema
+            cols = almacen.cargar_todas_colecciones()
+            for nombre, valor in cols.items():
+                if valor is not None and hasattr(self, nombre):
+                    setattr(self, nombre, valor)
+            if cols:
+                self.recalcular_derivados()
+        except Exception:
+            pass
 
     @staticmethod
     def _siguiente_id(lista):
@@ -267,6 +318,8 @@ class EstadoAplicacion(EventDispatcher):
         try:
             import sesion
             sesion.guardar_json("notificaciones.json", dict(self.notificaciones))
+            from servicios.almacen_local import almacen
+            almacen.guardar_config("notificaciones", dict(self.notificaciones))
         except Exception:
             pass
 
@@ -480,7 +533,14 @@ class EstadoAplicacion(EventDispatcher):
             self._sync("actualizar_perfil", {"tema": self.nombre_tema})
 
     def limpiar_sesion(self):
+        if self.sincronizador is not None and hasattr(self.sincronizador, "detener_monitor"):
+            self.sincronizador.detener_monitor()
         self.sincronizador = None
+        try:
+            from servicios.almacen_local import almacen
+            almacen.limpiar_datos_usuario()
+        except Exception:
+            pass
 
 def _ampliar_datos_ejemplo(est):
     """Agrega registros ficticios más antiguos (hasta ~marzo) para poder probar la paginación: varias páginas y meses."""

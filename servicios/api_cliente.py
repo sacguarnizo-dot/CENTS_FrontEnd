@@ -17,18 +17,19 @@ def contexto_ssl():
 
 
 class ErrorServicio(Exception):
-    """Error al hablar con el back. `mensaje` está en español (se traduce al mostrarlo)."""
-    def __init__(self, mensaje, estado=None):
+    """Error al hablar con el back. `mensaje` está en español (sin exponer URLs)."""
+    def __init__(self, mensaje, estado=None, es_error_red=False):
         super().__init__(mensaje)
         self.mensaje = mensaje
         self.estado = estado
+        self.es_error_red = bool(es_error_red)
 
 
 class ApiCliente:
     def __init__(self):
         self.token = None
 
-    def solicitar(self, metodo, ruta, datos=None):
+    def solicitar(self, metodo, ruta, datos=None, cabeceras_extra=None):
         cuerpo = json.dumps(datos).encode("utf-8") if datos is not None else None
         cabeceras = {
             "Content-Type": "application/json",
@@ -36,6 +37,8 @@ class ApiCliente:
         }
         if self.token:
             cabeceras["Authorization"] = f"Bearer {self.token}"
+        if cabeceras_extra:
+            cabeceras.update(cabeceras_extra)
         base_url = obtener_api_url()
         peticion = urllib.request.Request(base_url + ruta, data=cuerpo, method=metodo, headers=cabeceras)
         try:
@@ -53,14 +56,14 @@ class ApiCliente:
             except Exception:
                 mensaje = None
             if not mensaje:
-                mensaje = "Correo o contraseña incorrectos." if e.code in (401, 403) else f"Error {e.code}"
-            raise ErrorServicio(str(mensaje), e.code)
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            motivo = getattr(e, "reason", e)
-            tipo = type(motivo).__name__ if isinstance(motivo, BaseException) else type(e).__name__
-            raise ErrorServicio(f"Error al conectar con {base_url + ruta} [{tipo}: {motivo}]")
-        except Exception as e:
-            raise ErrorServicio(f"Error inesperado con {base_url + ruta} [{type(e).__name__}: {e}]")
+                mensaje = "Correo o contraseña incorrectos." if e.code in (401, 403) else f"Error del servidor ({e.code})."
+            raise ErrorServicio(str(mensaje), e.code, es_error_red=False)
+        except TimeoutError:
+            raise ErrorServicio("La conexión tardó demasiado. Verifica tu internet e intenta nuevamente.", es_error_red=True)
+        except (urllib.error.URLError, OSError):
+            raise ErrorServicio("Sin conexión a internet. Verifica tu red e intenta nuevamente.", es_error_red=True)
+        except Exception:
+            raise ErrorServicio("No se pudo completar la solicitud. Intenta nuevamente.", es_error_red=False)
 
 
 api = ApiCliente()

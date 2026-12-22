@@ -51,7 +51,11 @@ def _ejecutar(boton, texto_original, texto_ocupado, funcion, al_ok):
 
     def fallo(e):
         restaurar()
-        mostrar_aviso(getattr(e, "mensaje", f"No se pudo conectar con el servidor ({e})."), "error", duracion=5.5)
+        if getattr(e, "es_error_red", False):
+            mensaje = getattr(e, "mensaje", "Sin conexión a internet. Verifica tu red e intenta nuevamente.")
+        else:
+            mensaje = getattr(e, "mensaje", "No se pudo completar la solicitud. Intenta nuevamente.")
+        mostrar_aviso(mensaje, "error", duracion=5.0)
     ejecutar_async(funcion, ok, fallo)
 from estado_app import estado
 from iconos import con_icono, glifo
@@ -388,14 +392,16 @@ class PantallaLogin(Screen):
     def _sesion_iniciada(self, datos):
         sesion.guardar(datos.get("token"), datos.get("usuario"))
         estado.cargar_usuario(datos.get("usuario") or {})
+        cb_sync = None
         try:
             portal = self.manager.get_screen("portal_principal")
             portal.aplicar_ajustes_globales(mostrar_aviso_guardado=False)
+            cb_sync = portal.actualizar_estado_sync
         except Exception:
             import i18n
             u = estado.usuario_actual
             i18n.aplicar_ajustes(u.get("idioma"), u.get("moneda"))
-        activar_datos(estado, datos.get("token"))
+        activar_datos(estado, datos.get("token"), al_estado_sync=cb_sync)
         self.manager.current = "portal_principal"
         
     def limpiar(self):

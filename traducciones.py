@@ -249,12 +249,19 @@ TRAD = {
     "MXN (Peso) · Peso": ("MXN (Peso) · Peso", "MXN (Peso) · Peso"),
     "Moneda": ("Currency", "Moeda"), "Idioma": ("Language", "Idioma"),
     "Dólar": ("Dollar", "Dólar"), "Peso": ("Peso", "Peso"),
+    "Sin conexión · Mostrando datos locales": ("Offline · Showing local data", "Sem conexão · Exibindo dados locais"),
+    "Sincronizando...": ("Syncing...", "Sincronizando..."),
+    "Sin conexión a internet. Verifica tu red e intenta nuevamente.": ("No internet connection. Check your network and try again.", "Sem conexão com a internet. Verifique sua rede e tente novamente."),
+    "La conexión tardó demasiado. Verifica tu internet e intenta nuevamente.": ("Connection timed out. Check your internet and try again.", "A conexão demorou demais. Verifique sua internet e tente novamente."),
 }
 
 # Reglas para textos con datos dentro. (patrón, plantilla en inglés, plantilla en portugués)
 REGLAS = [
     (r"^Mostrando (\d+) - (\d+) de (\d+) (.+)$", "Showing {0} - {1} of {2} {3}", "Mostrando {0} - {1} de {2} {3}", (3,)),
     (r"^(\d+) movimientos$", "{0} transactions", "{0} movimentações", ()),
+    (r"^Sin conexión · Pendiente de sincronizar \((\d+)\)$", "Offline · Pending sync ({0})", "Sem conexão · Pendente de sincronizar ({0})", ()),
+    (r"^Pendiente de sincronizar \((\d+)\)$", "Pending sync ({0})", "Pendente de sincronizar ({0})", ()),
+    (r"^Sincronizando cambios pendientes \((\d+)\)\.\.\.$", "Syncing pending changes ({0})...", "Sincronizando alterações pendentes ({0})...", ()),
     (r"^Sin (movimientos|ingresos)$", "No {0}", "Sem {0}", (0,)),
     (r"^(-?[\d.]+)% vs\. mes anterior$", "{0}% vs. last month", "{0}% vs. mês anterior", ()),
     (r"^(\d+)% utilizado$", "{0}% used", "{0}% utilizado", ()),

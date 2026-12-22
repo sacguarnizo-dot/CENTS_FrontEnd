@@ -4,8 +4,10 @@ Navegación profesional estilo SaaS con iconos nativos Material Design
 y adaptación dinámica a Modo Claro y Modo Oscuro.
 """
 
+from pathlib import Path
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 from kivy.uix.behaviors import ButtonBehavior
@@ -118,15 +120,27 @@ class MenuLateral(BoxLayout):
             Line(points=[self.x + self.width, self.y, self.x + self.width, self.y + self.height], width=1)
             
     def _construir_ui(self):
-        # 1. Logotipo: [C] CENTS
+        # 1. Logotipo: logo oficial de la app + CENTS
         caja_logo = BoxLayout(orientation="horizontal", spacing=d(12), size_hint_y=None, height=d(44))
-        
-        self.logo_avatar = AvatarCircular(
-            texto="C",
-            diametro=38,
-            color_fondo=[0.145, 0.388, 0.922, 1],
-            pos_hint={"center_y": 0.5}
-        )
+
+        ruta_logo = Path(__file__).resolve().parent.parent / "assets" / "logo.png"
+        if ruta_logo.is_file():
+            self.logo_avatar = Image(
+                source=str(ruta_logo),
+                size_hint=(None, None),
+                size=(d(40), d(40)),
+                fit_mode="contain",
+                pos_hint={"center_y": 0.5},
+            )
+            self.logo_avatar.bind(pos=self._redibujar_borde_logo, size=self._redibujar_borde_logo)
+            self._redibujar_borde_logo(self.logo_avatar)
+        else:
+            self.logo_avatar = AvatarCircular(
+                texto="C",
+                diametro=38,
+                color_fondo=[0.145, 0.388, 0.922, 1],
+                pos_hint={"center_y": 0.5}
+            )
         caja_logo.add_widget(self.logo_avatar)
         
         self.lbl_cents = Label(
@@ -276,6 +290,12 @@ class MenuLateral(BoxLayout):
                 Color(*tema.borde)
                 Line(rounded_rectangle=(w.x, w.y, w.width, w.height, 12), width=1)
                 
+    def _redibujar_borde_logo(self, w, *_args):
+        w.canvas.before.clear()
+        with w.canvas.before:
+            Color(0.05, 0.07, 0.11, 1)
+            RoundedRectangle(pos=w.pos, size=w.size, radius=[d(10)])
+
     def _redibujar_btn_cerrar(self, w, *_args):
         w.canvas.before.clear()
         with w.canvas.before:
